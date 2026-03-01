@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  BookOpen, 
-  CheckCircle2, 
-  Clock, 
-  BarChart3, 
-  Terminal, 
-  BrainCircuit, 
-  Cpu, 
+import {
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  BarChart3,
+  Terminal,
+  BrainCircuit,
+  Cpu,
   Library as LibraryIcon,
   Power,
   Menu,
@@ -23,9 +23,8 @@ import AIModal from './components/AIModal';
 
 // Simple Toast Component
 const Toast = ({ message, type, onClose }) => (
-  <div className={`fixed bottom-4 right-4 px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 animate-in slide-in-from-bottom-5 z-50 ${
-    type === 'error' ? 'bg-red-500 text-white' : 'bg-emerald-500 text-white'
-  }`}>
+  <div className={`fixed bottom-4 right-4 px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 animate-in slide-in-from-bottom-5 z-50 ${type === 'error' ? 'bg-red-500 text-white' : 'bg-emerald-500 text-white'
+    }`}>
     {type === 'error' ? <AlertCircle size={18} /> : <CheckCircle size={18} />}
     <span className="font-medium text-sm">{message}</span>
     <button onClick={onClose} className="ml-2 opacity-80 hover:opacity-100"><X size={14} /></button>
@@ -387,22 +386,22 @@ function App() {
     fetch('/api/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ 
-        duration, 
-        mode: mode === 'stopwatch' ? 'focus' : mode, 
+      body: JSON.stringify({
+        duration,
+        mode: mode === 'stopwatch' ? 'focus' : mode,
         notes: notes,
-        session_label: label 
+        session_label: label
       })
     })
-    .then(res => {
-      if (!res.ok) throw new Error('Failed to save session');
-      showToast("Session saved successfully!");
-      setLastUpdated(Date.now()); // Trigger refresh
-    })
-    .catch(err => {
-      console.error(err);
-      showToast("Failed to save session", "error");
-    });
+      .then(res => {
+        if (!res.ok) throw new Error('Failed to save session');
+        showToast("Session saved successfully!");
+        setLastUpdated(Date.now()); // Trigger refresh
+      })
+      .catch(err => {
+        console.error(err);
+        showToast("Failed to save session", "error");
+      });
   };
 
   const toggleTopic = async (topicId) => {
@@ -445,9 +444,9 @@ function App() {
   const resetTimer = (mode) => {
     setTimers(prev => ({
       ...prev,
-      [mode]: { 
-        isActive: false, 
-        timeLeft: mode === 'stopwatch' ? 0 : customDurations[mode] * 60 
+      [mode]: {
+        isActive: false,
+        timeLeft: mode === 'stopwatch' ? 0 : customDurations[mode] * 60
       }
     }));
     // If we are resetting the currently visible mode, ensure it updates
@@ -458,7 +457,7 @@ function App() {
 
   const stopTimer = () => {
     const { timeLeft, isActive } = timers[visibleMode];
-    
+
     setTimers(prev => ({
       ...prev,
       [visibleMode]: { ...prev[visibleMode], isActive: false }
@@ -473,13 +472,13 @@ function App() {
       if (!isActive && timeLeft === totalTime) return; // Already reset
       duration = totalTime - timeLeft;
     }
-    
+
     if (duration > 60) { // Only log if > 1 minute
       saveSession(duration, visibleMode, sessionLabel, visibleMode === 'stopwatch' ? "Stopwatch Session" : "Session Stopped");
     } else {
       showToast("Session too short to save", "error");
     }
-    
+
     // Reset
     resetTimer(visibleMode);
   };
@@ -492,10 +491,10 @@ function App() {
         [visibleMode]: { ...prev[visibleMode], isActive: false }
       }));
     }
-    
+
     // Switch visibility
     setVisibleMode(newMode);
-    
+
     // Initialize the new mode if it hasn't been set up (though initial state handles this)
     // or if we want to ensure it respects current customDurations if it was at 0?
     // For now, we rely on the state being persistent.
@@ -529,7 +528,7 @@ function App() {
       try {
         // Send shutdown signal to server
         await fetch('/api/shutdown', { method: 'POST' });
-        
+
         // Show goodbye message
         document.body.innerHTML = `
           <div style="height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #020617; color: #94a3b8; font-family: sans-serif;">
@@ -537,7 +536,7 @@ function App() {
             <p>You can safely close this window.</p>
           </div>
         `;
-        
+
         // Attempt to close window (works if opened via script/launcher)
         window.close();
       } catch (e) {
@@ -549,11 +548,10 @@ function App() {
   const NavItem = ({ id, icon: Icon, label, color }) => (
     <button
       onClick={() => setActiveTab(id)}
-      className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${
-        activeTab === id 
-          ? 'bg-slate-800 text-white shadow-md translate-x-1' 
+      className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${activeTab === id
+          ? 'bg-slate-800 text-white shadow-md translate-x-1'
           : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
-      }`}
+        }`}
     >
       <Icon size={20} className={activeTab === id ? color : ''} />
       <span className="font-medium">{label}</span>
@@ -562,15 +560,15 @@ function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-200 flex font-sans">
-      <AIModal 
-        aiModalOpen={aiModalOpen} 
-        setAiModalOpen={setAiModalOpen} 
-        aiLoading={aiLoading} 
-        aiContent={aiContent} 
+      <AIModal
+        aiModalOpen={aiModalOpen}
+        setAiModalOpen={setAiModalOpen}
+        aiLoading={aiLoading}
+        aiContent={aiContent}
       />
-      
+
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
-      
+
       {/* Sidebar */}
       <aside className="w-64 border-r border-slate-800 bg-slate-950 hidden md:flex flex-col p-4 fixed h-full z-10">
         <div className="flex items-center gap-2 px-4 mb-10">
@@ -604,8 +602,8 @@ function App() {
               <div className="text-xs text-slate-500">Keep grinding!</div>
             </div>
           </div>
-          
-          <button 
+
+          <button
             onClick={handleShutdown}
             className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors text-sm font-medium"
           >
@@ -630,19 +628,19 @@ function App() {
       <main className="flex-1 md:ml-64 p-4 md:p-8 pt-20 md:pt-8 overflow-y-auto">
         <div className="max-w-6xl mx-auto">
           {activeTab === 'dashboard' && (
-            <Dashboard 
-              csProgress={csProgress} 
-              daProgress={daProgress} 
-              todos={todos} 
+            <Dashboard
+              csProgress={csProgress}
+              daProgress={daProgress}
+              todos={todos}
               setTodos={setTodos}
-              setActiveTab={setActiveTab} 
+              setActiveTab={setActiveTab}
             />
           )}
           {activeTab === 'syllabus-cs' && (
-            <Syllabus 
-              data={SYLLABUS_CS} 
-              title="CS" 
-              colorClass="text-emerald-400" 
+            <Syllabus
+              data={SYLLABUS_CS}
+              title="CS"
+              colorClass="text-emerald-400"
               checkedTopics={checkedTopics}
               toggleTopic={toggleTopic}
               handleExplainTopic={handleExplainTopic}
@@ -650,10 +648,10 @@ function App() {
             />
           )}
           {activeTab === 'syllabus-da' && (
-            <Syllabus 
-              data={SYLLABUS_DA} 
-              title="DA" 
-              colorClass="text-violet-400" 
+            <Syllabus
+              data={SYLLABUS_DA}
+              title="DA"
+              colorClass="text-violet-400"
               checkedTopics={checkedTopics}
               toggleTopic={toggleTopic}
               handleExplainTopic={handleExplainTopic}
@@ -661,23 +659,23 @@ function App() {
             />
           )}
           {activeTab === 'library' && (
-            <Library 
-              library={library} 
-              setLibrary={setLibrary} 
-              SYLLABUS_CS={SYLLABUS_CS} 
-              SYLLABUS_DA={SYLLABUS_DA} 
+            <Library
+              library={library}
+              setLibrary={setLibrary}
+              SYLLABUS_CS={SYLLABUS_CS}
+              SYLLABUS_DA={SYLLABUS_DA}
             />
           )}
           {activeTab === 'tools' && (
-            <Tools 
-              timerActive={timers[visibleMode].isActive} 
-              setTimerActive={(val) => setTimers(prev => ({ ...prev, [visibleMode]: { ...prev[visibleMode], isActive: val } }))} 
-              timeLeft={timers[visibleMode].timeLeft} 
-              timerMode={visibleMode} 
-              resetTimer={resetTimer} 
+            <Tools
+              timerActive={timers[visibleMode].isActive}
+              setTimerActive={(val) => setTimers(prev => ({ ...prev, [visibleMode]: { ...prev[visibleMode], isActive: val } }))}
+              timeLeft={timers[visibleMode].timeLeft}
+              timerMode={visibleMode}
+              resetTimer={resetTimer}
               stopTimer={stopTimer}
               switchTimerMode={switchTimerMode}
-              notes={notes} 
+              notes={notes}
               setNotes={setNotes}
               formatTime={formatTime}
               sessionLabel={sessionLabel}

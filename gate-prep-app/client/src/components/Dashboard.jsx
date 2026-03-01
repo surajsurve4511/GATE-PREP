@@ -98,7 +98,7 @@ const Dashboard = ({ csProgress, daProgress, todos, setTodos, setActiveTab }) =>
     <div className="space-y-6 animate-in fade-in duration-500">
       <header className="mb-8">
         <h1 className="text-3xl font-bold text-white tracking-tight">Command Center</h1>
-        <p className="text-slate-400">GATE 2026 Preparation Overview</p>
+        <p className="text-slate-400">GATE 2027 Preparation Overview</p>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -128,9 +128,9 @@ const Dashboard = ({ csProgress, daProgress, todos, setTodos, setActiveTab }) =>
             <Clock className="text-orange-500 w-6 h-6" />
           </div>
           <div className="text-4xl font-bold text-white mb-2">
-            {Math.ceil((new Date('2026-02-01') - new Date()) / (1000 * 60 * 60 * 24))}
+            {Math.ceil((new Date('2027-02-01') - new Date()) / (1000 * 60 * 60 * 24))}
           </div>
-          <div className="text-xs text-slate-400">Target: Feb 2026</div>
+          <div className="text-xs text-slate-400">Target: Feb 2027</div>
         </Card>
       </div>
 

@@ -42,15 +42,15 @@ const initDB = async () => {
     // Ensure duration and mode columns exist (for older DB schemas)
     try {
       await db.query(`ALTER TABLE study_sessions ADD COLUMN duration INT`);
-    } catch (e) {}
-    
+    } catch (e) { }
+
     try {
       await db.query(`ALTER TABLE study_sessions ADD COLUMN mode VARCHAR(20)`);
-    } catch (e) {}
+    } catch (e) { }
 
     try {
       await db.query(`ALTER TABLE study_sessions ADD COLUMN notes TEXT`);
-    } catch (e) {}
+    } catch (e) { }
 
     // Todos
     await db.query(`
@@ -156,16 +156,16 @@ initDB();
 
 app.post('/api/sessions', async (req, res) => {
   const { duration, mode, notes, date, session_label } = req.body;
-  
+
   let endTime = new Date();
   if (date) {
     // If manual date provided, set time to noon on that date
     endTime = new Date(date);
     endTime.setHours(12, 0, 0, 0);
   }
-  
+
   const startTime = new Date(endTime.getTime() - duration * 1000);
-  
+
   try {
     await db.query(
       'INSERT INTO study_sessions (start_time, end_time, duration, mode, notes, session_label) VALUES (?, ?, ?, ?, ?, ?)',
@@ -298,7 +298,7 @@ app.post('/api/syllabus/toggle', async (req, res) => {
   const { topic_id } = req.body;
   try {
     const [existing] = await db.query('SELECT is_completed FROM syllabus_progress WHERE topic_id = ?', [topic_id]);
-    
+
     let newState = true;
     if (existing.length > 0) {
       newState = !existing[0].is_completed;
@@ -344,7 +344,7 @@ app.get('/api/library/list', async (req, res) => {
   try {
     const [roots] = await db.query('SELECT path FROM library_paths WHERE type = "FOLDER"');
     const allowed = roots.some(r => dirPath.startsWith(r.path));
-    
+
     // For now, allowing all local paths since it's a local tool for the user
     // if (!allowed) return res.status(403).json({ error: 'Access denied' });
 
@@ -386,7 +386,7 @@ app.post('/api/pyq/toggle', async (req, res) => {
   try {
     // Check if exists
     const [existing] = await db.query('SELECT * FROM topic_pyq_progress WHERE topic_name = ? AND year = ?', [topic_name, year]);
-    
+
     if (existing.length > 0) {
       const newState = !existing[0].is_solved;
       await db.query('UPDATE topic_pyq_progress SET is_solved = ? WHERE id = ?', [newState, existing[0].id]);
@@ -418,7 +418,7 @@ app.post('/api/papers/toggle', async (req, res) => {
   try {
     // Check if exists
     const [existing] = await db.query('SELECT * FROM paper_progress WHERE year = ? AND stream = ?', [year, stream]);
-    
+
     if (existing.length > 0) {
       const newState = !existing[0].is_solved;
       await db.query('UPDATE paper_progress SET is_solved = ? WHERE id = ?', [newState, existing[0].id]);
@@ -510,13 +510,13 @@ app.post('/api/resources', async (req, res) => {
 app.post('/api/chat', async (req, res) => {
   const { prompt, systemInstruction } = req.body;
   const apiKey = process.env.GEMINI_API_KEY;
-  
+
   if (!apiKey) {
     return res.status(500).json({ error: "API Key not configured" });
   }
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
-  
+
   const payload = {
     contents: [{ parts: [{ text: prompt }] }],
     systemInstruction: { parts: [{ text: systemInstruction || "You are a helpful GATE tutor." }] }
@@ -550,9 +550,9 @@ app.get('/api/sessions/chart', async (req, res) => {
       for (let i = 6; i >= 0; i--) {
         const d = new Date();
         d.setDate(d.getDate() - i);
-        labels.push({ 
-          key: d.toISOString().split('T')[0], 
-          label: d.toLocaleDateString('en-US', { weekday: 'short' }) 
+        labels.push({
+          key: d.toISOString().split('T')[0],
+          label: d.toLocaleDateString('en-US', { weekday: 'short' })
         });
       }
       query = `
@@ -567,18 +567,18 @@ app.get('/api/sessions/chart', async (req, res) => {
       for (let i = 3; i >= 0; i--) {
         const d = new Date();
         d.setDate(d.getDate() - (i * 7));
-        
+
         // Align to Monday
         const day = d.getDay();
         const diff = d.getDate() - day + (day === 0 ? -6 : 1); // adjust when day is sunday
         const startOfWeek = new Date(d.setDate(diff));
-        
+
         // Format locally to avoid UTC shifts
         const key = `${startOfWeek.getFullYear()}-${String(startOfWeek.getMonth() + 1).padStart(2, '0')}-${String(startOfWeek.getDate()).padStart(2, '0')}`;
-        
-        labels.push({ 
-          key: key, 
-          label: `Week ${4-i}` 
+
+        labels.push({
+          key: key,
+          label: `Week ${4 - i}`
         });
       }
       // Simplified weekly query: Group by Year-Week
@@ -596,9 +596,9 @@ app.get('/api/sessions/chart', async (req, res) => {
         const d = new Date();
         d.setMonth(d.getMonth() - i);
         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        labels.push({ 
-          key: key, 
-          label: d.toLocaleDateString('en-US', { month: 'short' }) 
+        labels.push({
+          key: key,
+          label: d.toLocaleDateString('en-US', { month: 'short' })
         });
       }
       query = `
@@ -622,22 +622,22 @@ app.get('/api/sessions/chart', async (req, res) => {
       const row = rows.find(r => {
         let rDate;
         if (view === 'monthly') {
-           rDate = r.date; // Already YYYY-MM
+          rDate = r.date; // Already YYYY-MM
         } else {
-           // For daily/weekly, handle Date object or string
-           if (r.date instanceof Date) {
-               // Use local date components to match the key generation logic
-               rDate = `${r.date.getFullYear()}-${String(r.date.getMonth() + 1).padStart(2, '0')}-${String(r.date.getDate()).padStart(2, '0')}`;
-           } else {
-               rDate = String(r.date).split('T')[0];
-           }
+          // For daily/weekly, handle Date object or string
+          if (r.date instanceof Date) {
+            // Use local date components to match the key generation logic
+            rDate = `${r.date.getFullYear()}-${String(r.date.getMonth() + 1).padStart(2, '0')}-${String(r.date.getDate()).padStart(2, '0')}`;
+          } else {
+            rDate = String(r.date).split('T')[0];
+          }
         }
         return rDate === item.key;
       });
-      
+
       // Fallback for weekly if date matching is tricky: just return what we have? 
       // No, let's stick to the plan. If weekly query returns start-of-week dates, it should match.
-      
+
       return {
         name: item.label,
         minutes: row ? Math.round(row.total_seconds / 60) : 0
@@ -648,7 +648,7 @@ app.get('/api/sessions/chart', async (req, res) => {
     // A more robust way for weekly/monthly is to just return the rows formatted if we don't care about zero-filling strictly,
     // but zero-filling is nice for charts.
     // Let's trust the daily one works well, and for others, if it fails, we might see empty bars.
-    
+
     res.json(data);
   } catch (err) {
     console.error("Chart Endpoint Error:", err);
@@ -675,9 +675,9 @@ app.post('/api/playlists', async (req, res) => {
 
     // Fetch from YouTube using yt-search
     const playlist = await yts({ listId: playlistId });
-    
+
     if (!playlist || !playlist.videos || playlist.videos.length === 0) {
-       throw new Error("Failed to fetch playlist or playlist is empty");
+      throw new Error("Failed to fetch playlist or playlist is empty");
     }
 
     // Save Playlist
@@ -688,10 +688,10 @@ app.post('/api/playlists', async (req, res) => {
 
     // Save Videos
     const values = playlist.videos.map((item, index) => [
-      item.videoId, 
-      playlistId, 
-      item.title, 
-      item.thumbnail || '', 
+      item.videoId,
+      playlistId,
+      item.title,
+      item.thumbnail || '',
       index
     ]);
 
@@ -746,9 +746,9 @@ app.get('/api/playlists/:id', async (req, res) => {
   try {
     const [playlist] = await db.query('SELECT * FROM playlists WHERE id = ?', [req.params.id]);
     const [videos] = await db.query('SELECT * FROM playlist_videos WHERE playlist_id = ? ORDER BY position ASC', [req.params.id]);
-    
+
     if (playlist.length === 0) return res.status(404).json({ error: "Playlist not found" });
-    
+
     res.json({ ...playlist[0], videos });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -763,7 +763,7 @@ app.post('/api/playlists/video/toggle', async (req, res) => {
 
     const newState = !existing[0].is_completed;
     await db.query('UPDATE playlist_videos SET is_completed = ? WHERE id = ?', [newState, video_id]);
-    
+
     res.json({ success: true, is_completed: newState });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -774,7 +774,7 @@ app.post('/api/playlists/video/toggle', async (req, res) => {
 app.post('/api/shutdown', (req, res) => {
   res.json({ success: true });
   console.log("Received shutdown signal.");
-  
+
   setTimeout(() => {
     // Attempt to kill the specific launcher window (which kills the npm process tree)
     exec('taskkill /F /FI "WINDOWTITLE eq GATE Nexus Engine (DO NOT CLOSE)"', (err) => {
