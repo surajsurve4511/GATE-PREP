@@ -853,27 +853,14 @@ app.post('/api/shutdown', async (req, res) => {
       console.log("DB pool close error (non-fatal):", e.message);
     }
 
-    // Step 2: Kill the entire process tree using our own PID
-    // `taskkill /T` kills the process AND all child processes (concurrently, vite, etc.)
-    // This also closes the terminal window since the process that owns it dies.
-    const pid = process.pid;
-    console.log(`Killing process tree for PID ${pid}...`);
-
-    exec(`taskkill /T /F /PID ${pid}`, (err) => {
-      if (err) {
-        console.log("PID kill failed, trying window title fallback...");
-        // Fallback: Try to kill by the launcher window title
-        exec('taskkill /F /FI "WINDOWTITLE eq GATE Nexus Engine (DO NOT CLOSE)"', (err2) => {
-          if (err2) {
-            console.log("Window title kill also failed. Forcing exit...");
-          }
-          // Final fallback: just exit this process
-          // concurrently's --kill-others flag will kill the vite dev server too
-          process.exit(0);
-        });
-      }
-      // If taskkill by PID succeeds, the process is already dead — no code runs after this
-    });
+    // Step 2: Exit gracefully. This triggers the entire process chain to unwind:
+    //   node exits → npm exits → concurrently --kill-others kills vite →
+    //   concurrently exits → parent npm exits → cmd.exe window closes
+    // 
+    // NOTE: We must NOT use taskkill here — forcibly killing our own process
+    // prevents concurrently from detecting the exit and killing sibling processes.
+    console.log("Exiting process...");
+    process.exit(0);
   }, 500);
 });
 
