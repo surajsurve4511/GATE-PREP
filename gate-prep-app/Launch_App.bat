@@ -19,7 +19,8 @@ ECHO ===================================================
 ECHO.
 ECHO 1. Starting Local Server (Minimized)...
 :: Start npm start in a minimized window with a specific title
-start /MIN "GATE Nexus Engine (DO NOT CLOSE)" npm start
+:: cmd /c ensures the window closes automatically when npm start exits (e.g. on shutdown)
+start /MIN "GATE Nexus Engine (DO NOT CLOSE)" cmd /c npm start
 
 ECHO 2. Waiting for server to initialize...
 :: Wait 6 seconds for Vite/Express to boot
