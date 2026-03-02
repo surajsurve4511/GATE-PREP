@@ -839,18 +839,40 @@ app.get('/api/sessions/streak', async (req, res) => {
 });
 
 // --- System Routes ---
-app.post('/api/shutdown', (req, res) => {
+app.post('/api/shutdown', async (req, res) => {
   res.json({ success: true });
-  console.log("Received shutdown signal.");
+  console.log("Received shutdown signal. Initiating graceful shutdown...");
 
-  setTimeout(() => {
-    // Attempt to kill the specific launcher window (which kills the npm process tree)
-    exec('taskkill /F /FI "WINDOWTITLE eq GATE Nexus Engine (DO NOT CLOSE)"', (err) => {
+  // Give the response time to reach the client
+  setTimeout(async () => {
+    // Step 1: Gracefully close the database connection pool
+    try {
+      await db.end();
+      console.log("Database pool closed.");
+    } catch (e) {
+      console.log("DB pool close error (non-fatal):", e.message);
+    }
+
+    // Step 2: Kill the entire process tree using our own PID
+    // `taskkill /T` kills the process AND all child processes (concurrently, vite, etc.)
+    // This also closes the terminal window since the process that owns it dies.
+    const pid = process.pid;
+    console.log(`Killing process tree for PID ${pid}...`);
+
+    exec(`taskkill /T /F /PID ${pid}`, (err) => {
       if (err) {
-        // Fallback: Just exit this process (concurrently --kill-others should handle the rest)
-        console.log("Could not find launcher window, exiting process...");
-        process.exit(0);
+        console.log("PID kill failed, trying window title fallback...");
+        // Fallback: Try to kill by the launcher window title
+        exec('taskkill /F /FI "WINDOWTITLE eq GATE Nexus Engine (DO NOT CLOSE)"', (err2) => {
+          if (err2) {
+            console.log("Window title kill also failed. Forcing exit...");
+          }
+          // Final fallback: just exit this process
+          // concurrently's --kill-others flag will kill the vite dev server too
+          process.exit(0);
+        });
       }
+      // If taskkill by PID succeeds, the process is already dead — no code runs after this
     });
   }, 500);
 });
