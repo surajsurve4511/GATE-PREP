@@ -9,7 +9,7 @@ const Card = ({ children, className = "" }) => (
 
 const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
   const [activeTab, setActiveTab] = useState('explorer'); // 'explorer', 'tracker', 'playlists'
-  
+
   // Explorer State
   const [roots, setRoots] = useState([]);
   const [currentPath, setCurrentPath] = useState(null);
@@ -53,14 +53,14 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
         body: JSON.stringify({ url: newPlaylistUrl, subject_id: 'General' })
       });
       const data = await res.json();
-      
+
       if (res.ok) {
         setNewPlaylistUrl('');
         fetchPlaylists();
       } else {
         setPlaylistError(data.error || "Failed to add playlist. Please check the URL.");
       }
-    } catch (err) { 
+    } catch (err) {
       console.error(err);
       setPlaylistError("Network error. Please check your connection.");
     }
@@ -145,14 +145,22 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
     } catch (err) { console.error(err); }
   };
 
-  const goBack = () => {
+  const goBack = async () => {
     if (history.length === 0) {
       setCurrentPath(null);
       setFiles([]);
     } else {
-      const prev = history[history.length - 1];
-      setHistory(prev => prev.slice(0, -1));
-      openFolder(prev);
+      const previousPath = history[history.length - 1];
+      setHistory(h => h.slice(0, -1));
+      // Navigate directly without pushing to history (openFolder would re-push)
+      try {
+        const res = await fetch(`/api/library/list?path=${encodeURIComponent(previousPath)}`);
+        const data = await res.json();
+        if (res.ok) {
+          setCurrentPath(previousPath);
+          setFiles(data);
+        }
+      } catch (err) { console.error(err); }
     }
   };
 
@@ -202,25 +210,25 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
           <p className="text-slate-400">Manage local resources and track topic-wise progress.</p>
         </div>
         <div className="flex bg-slate-900 p-1 rounded-lg border border-slate-800">
-          <button 
+          <button
             onClick={() => setActiveTab('explorer')}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'explorer' ? 'bg-slate-800 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
           >
             Resource Explorer
           </button>
-          <button 
+          <button
             onClick={() => setActiveTab('tracker')}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'tracker' ? 'bg-slate-800 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
           >
             PYQ Tracker
           </button>
-          <button 
+          <button
             onClick={() => setActiveTab('papers')}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'papers' ? 'bg-slate-800 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
           >
             Full Papers
           </button>
-          <button 
+          <button
             onClick={() => setActiveTab('playlists')}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${activeTab === 'playlists' ? 'bg-slate-800 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
           >
@@ -238,16 +246,16 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
                   <Plus size={20} className="text-emerald-400" /> Add New Playlist
                 </h3>
                 <form onSubmit={handleAddPlaylist} className="flex gap-4">
-                  <input 
-                    type="text" 
-                    placeholder="Paste YouTube Playlist URL..." 
+                  <input
+                    type="text"
+                    placeholder="Paste YouTube Playlist URL..."
                     className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-slate-300 focus:outline-none focus:border-emerald-500"
                     value={newPlaylistUrl}
                     onChange={(e) => setNewPlaylistUrl(e.target.value)}
                     required
                   />
-                  <button 
-                    type="submit" 
+                  <button
+                    type="submit"
                     disabled={loadingPlaylist}
                     className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-lg font-medium disabled:opacity-50"
                   >
@@ -263,7 +271,7 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {playlists.map(playlist => (
-                  <div 
+                  <div
                     key={playlist.id}
                     onClick={() => handleSelectPlaylist(playlist.id)}
                     className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden hover:border-slate-600 transition-all cursor-pointer group"
@@ -277,7 +285,7 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
                     <div className="p-4">
                       <div className="flex justify-between items-start mb-2">
                         <h4 className="font-semibold text-white line-clamp-2 flex-1 mr-2">{playlist.title}</h4>
-                        <button 
+                        <button
                           onClick={(e) => handleDeletePlaylist(e, playlist.id)}
                           className="text-slate-500 hover:text-red-400 transition-colors p-1"
                           title="Delete Playlist"
@@ -296,7 +304,7 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
             </>
           ) : (
             <div className="space-y-6">
-              <button 
+              <button
                 onClick={() => setSelectedPlaylist(null)}
                 className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors"
               >
@@ -308,9 +316,9 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
                   <Card>
                     <img src={selectedPlaylist.thumbnail} alt={selectedPlaylist.title} className="w-full rounded-lg mb-4" />
                     <h2 className="text-xl font-bold text-white mb-2">{selectedPlaylist.title}</h2>
-                    <a 
-                      href={selectedPlaylist.url} 
-                      target="_blank" 
+                    <a
+                      href={selectedPlaylist.url}
+                      target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-2 text-sm text-blue-400 hover:text-blue-300"
                     >
@@ -324,21 +332,19 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
                     <h3 className="text-lg font-semibold text-white mb-4">Course Content</h3>
                     <div className="space-y-2">
                       {selectedPlaylist.videos.map((video, idx) => (
-                        <div 
-                          key={video.id} 
-                          className={`flex items-center gap-4 p-3 rounded-lg border transition-colors ${
-                            video.is_completed 
-                              ? 'bg-emerald-900/10 border-emerald-900/30' 
+                        <div
+                          key={video.id}
+                          className={`flex items-center gap-4 p-3 rounded-lg border transition-colors ${video.is_completed
+                              ? 'bg-emerald-900/10 border-emerald-900/30'
                               : 'bg-slate-950 border-slate-800 hover:border-slate-700'
-                          }`}
-                        >
-                          <button 
-                            onClick={() => toggleVideo(video.id)}
-                            className={`flex-shrink-0 w-6 h-6 rounded-full border flex items-center justify-center transition-colors ${
-                              video.is_completed 
-                                ? 'bg-emerald-500 border-emerald-500 text-white' 
-                                : 'border-slate-600 text-transparent hover:border-emerald-500'
                             }`}
+                        >
+                          <button
+                            onClick={() => toggleVideo(video.id)}
+                            className={`flex-shrink-0 w-6 h-6 rounded-full border flex items-center justify-center transition-colors ${video.is_completed
+                                ? 'bg-emerald-500 border-emerald-500 text-white'
+                                : 'border-slate-600 text-transparent hover:border-emerald-500'
+                              }`}
                           >
                             <CheckCircle2 size={14} fill="currentColor" />
                           </button>
@@ -347,9 +353,9 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
                               {idx + 1}. {video.title}
                             </h4>
                           </div>
-                          <a 
-                            href={`https://www.youtube.com/watch?v=${video.id}`} 
-                            target="_blank" 
+                          <a
+                            href={`https://www.youtube.com/watch?v=${video.id}`}
+                            target="_blank"
                             rel="noreferrer"
                             className="text-slate-500 hover:text-white"
                           >
@@ -385,7 +391,7 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {!currentPath && roots.map(root => (
-              <div 
+              <div
                 key={root.id}
                 onClick={() => root.type === 'FOLDER' ? openFolder(root.path) : openFile(root.path)}
                 className="group p-4 bg-slate-950 border border-slate-800 rounded-xl hover:border-amber-500/50 hover:bg-slate-900 transition-all cursor-pointer flex items-center gap-4"
@@ -401,7 +407,7 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
             ))}
 
             {currentPath && files.map((file, idx) => (
-              <div 
+              <div
                 key={idx}
                 onClick={() => file.isDirectory ? openFolder(file.path) : openFile(file.path)}
                 className="group p-3 bg-slate-950 border border-slate-800 rounded-lg hover:border-slate-600 hover:bg-slate-900 transition-all cursor-pointer flex items-center gap-3"
@@ -414,7 +420,7 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
                 <span className="text-sm text-slate-300 truncate flex-1">{file.name}</span>
               </div>
             ))}
-            
+
             {currentPath && files.length === 0 && (
               <div className="col-span-full text-center py-12 text-slate-500">
                 Empty Directory
@@ -448,11 +454,10 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
                               <button
                                 key={year}
                                 onClick={() => toggleProgress(topic, year)}
-                                className={`text-[10px] px-2 py-1 rounded border transition-all ${
-                                  isDone 
-                                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400' 
+                                className={`text-[10px] px-2 py-1 rounded border transition-all ${isDone
+                                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
                                     : 'bg-slate-950 border-slate-800 text-slate-500 hover:border-slate-600'
-                                }`}
+                                  }`}
                                 title={`${topic} - ${year}`}
                               >
                                 {year}
@@ -490,11 +495,10 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
                               <button
                                 key={year}
                                 onClick={() => toggleProgress(topic, year)}
-                                className={`text-[10px] px-2 py-1 rounded border transition-all ${
-                                  isDone 
-                                    ? 'bg-violet-500/20 border-violet-500 text-violet-400' 
+                                className={`text-[10px] px-2 py-1 rounded border transition-all ${isDone
+                                    ? 'bg-violet-500/20 border-violet-500 text-violet-400'
                                     : 'bg-slate-950 border-slate-800 text-slate-500 hover:border-slate-600'
-                                }`}
+                                  }`}
                                 title={`${topic} - ${year}`}
                               >
                                 {year}
@@ -526,11 +530,10 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
                   <button
                     key={year}
                     onClick={() => togglePaperProgress('CS', year)}
-                    className={`p-3 rounded-lg border text-center transition-all ${
-                      isDone 
-                        ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400' 
+                    className={`p-3 rounded-lg border text-center transition-all ${isDone
+                        ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-600 hover:text-slate-200'
-                    }`}
+                      }`}
                   >
                     <div className="text-lg font-bold">{year}</div>
                     <div className="text-[10px] uppercase tracking-wider mt-1">
@@ -554,11 +557,10 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
                   <button
                     key={year}
                     onClick={() => togglePaperProgress('DA', year)}
-                    className={`p-3 rounded-lg border text-center transition-all ${
-                      isDone 
-                        ? 'bg-violet-500/20 border-violet-500 text-violet-400' 
+                    className={`p-3 rounded-lg border text-center transition-all ${isDone
+                        ? 'bg-violet-500/20 border-violet-500 text-violet-400'
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-600 hover:text-slate-200'
-                    }`}
+                      }`}
                   >
                     <div className="text-lg font-bold">{year}</div>
                     <div className="text-[10px] uppercase tracking-wider mt-1">

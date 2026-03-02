@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -281,28 +281,62 @@ const callGemini = async (prompt, systemInstruction = "") => {
   }
 };
 
+// Play a beep sound for timer completion
+const playBeep = () => {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
+    oscillator.frequency.value = 800;
+    oscillator.type = 'sine';
+    gain.gain.value = 0.3;
+    oscillator.start();
+    // Three short beeps
+    setTimeout(() => { gain.gain.value = 0; }, 200);
+    setTimeout(() => { gain.gain.value = 0.3; }, 350);
+    setTimeout(() => { gain.gain.value = 0; }, 550);
+    setTimeout(() => { gain.gain.value = 0.3; }, 700);
+    setTimeout(() => { gain.gain.value = 0; oscillator.stop(); ctx.close(); }, 900);
+  } catch (e) { /* Audio not supported */ }
+};
+
 function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [checkedTopics, setCheckedTopics] = useState({});
   const [todos, setTodos] = useState([]);
-  const [notes, setNotes] = useState([]);
+  const [notes, setNotes] = useState(''); // Fixed: was [] but used as string
   const [library, setLibrary] = useState({
-    pyqs: {}, // { "2020": true }
-    topicPyqs: {}, // { "Linear Algebra": true }
-    books: [] // [{ id, title, totalCh, readCh }]
+    pyqs: {},
+    topicPyqs: {},
+    books: []
   });
-
 
   // AI State
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiContent, setAiContent] = useState({ title: '', body: '' });
 
-  // Timer Customization State
+  // Timer Customization State (persisted to localStorage)
   const [sessionLabel, setSessionLabel] = useState('');
-  const [customDurations, setCustomDurations] = useState({ focus: 25, short: 5, long: 15 });
+  const [customDurations, setCustomDurations] = useState(() => {
+    try {
+      const saved = localStorage.getItem('gate_custom_durations');
+      return saved ? JSON.parse(saved) : { focus: 25, short: 5, long: 15 };
+    } catch { return { focus: 25, short: 5, long: 15 }; }
+  });
 
-  // Independent Timer States
+  // Pomodoro Auto-Cycle State
+  const [pomodoroCount, setPomodoroCount] = useState(0); // Completed focus sessions
+  const [dailyGoalMinutes, setDailyGoalMinutes] = useState(() => {
+    try {
+      return parseInt(localStorage.getItem('gate_daily_goal')) || 240; // Default 4 hours
+    } catch { return 240; }
+  });
+  const [studyStreak, setStudyStreak] = useState(0);
+
+  // Independent Timer States — ALL timers can run simultaneously
   const [timers, setTimers] = useState({
     focus: { timeLeft: 25 * 60, isActive: false },
     short: { timeLeft: 5 * 60, isActive: false },
@@ -311,6 +345,10 @@ function App() {
   });
   const [visibleMode, setVisibleMode] = useState('focus');
 
+  // Ref to track timers for completion handling (avoids stale closures)
+  const timersRef = useRef(timers);
+  useEffect(() => { timersRef.current = timers; }, [timers]);
+
   // Toast State
   const [toast, setToast] = useState(null); // { message, type }
 
@@ -318,6 +356,16 @@ function App() {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
+
+  // Persist custom durations
+  useEffect(() => {
+    localStorage.setItem('gate_custom_durations', JSON.stringify(customDurations));
+  }, [customDurations]);
+
+  // Persist daily goal
+  useEffect(() => {
+    localStorage.setItem('gate_daily_goal', String(dailyGoalMinutes));
+  }, [dailyGoalMinutes]);
 
   // Persistence & Initial Fetch
   useEffect(() => {
@@ -331,78 +379,125 @@ function App() {
         const progressRes = await fetch('/api/syllabus/progress');
         if (progressRes.ok) setCheckedTopics(await progressRes.json());
 
-        // Local Storage for Notes (keep local for now or move to DB later)
+        // Local Storage for Notes
         const savedNotes = localStorage.getItem('gate_notes');
-        if (savedNotes) setNotes(JSON.parse(savedNotes));
+        if (savedNotes) setNotes(savedNotes);
+
+        // Fetch study streak
+        try {
+          const streakRes = await fetch('/api/sessions/streak');
+          if (streakRes.ok) {
+            const streakData = await streakRes.json();
+            setStudyStreak(streakData.streak || 0);
+          }
+        } catch (e) { /* streak endpoint may not exist yet */ }
       } catch (err) { console.error(err); }
     };
     fetchData();
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('gate_notes', JSON.stringify(notes));
+    localStorage.setItem('gate_notes', notes);
   }, [notes]);
 
   // Data Refresh Trigger
   const [lastUpdated, setLastUpdated] = useState(Date.now());
 
-  // Timer Logic
+  // ─── INDEPENDENT TIMER ENGINE ─────────────────────────────
+  // ALL active timers tick simultaneously, not just the visible one.
+  // This fixes the stopwatch-not-running-in-background bug.
   useEffect(() => {
-    let interval = null;
-    const activeTimer = timers[visibleMode];
+    const intervals = [];
+    const modes = ['focus', 'short', 'long', 'stopwatch'];
 
-    if (activeTimer.isActive) {
-      if (visibleMode === 'stopwatch') {
-        // Stopwatch Mode: Count Up
-        interval = setInterval(() => {
-          setTimers(prev => ({
-            ...prev,
-            [visibleMode]: { ...prev[visibleMode], timeLeft: prev[visibleMode].timeLeft + 1 }
-          }));
+    modes.forEach(mode => {
+      if (timers[mode].isActive) {
+        const interval = setInterval(() => {
+          setTimers(prev => {
+            const current = prev[mode];
+            if (mode === 'stopwatch') {
+              return { ...prev, [mode]: { ...current, timeLeft: current.timeLeft + 1 } };
+            } else if (current.timeLeft > 1) {
+              return { ...prev, [mode]: { ...current, timeLeft: current.timeLeft - 1 } };
+            } else {
+              // Timer just finished — stop it and handle completion
+              handleTimerCompletion(mode);
+              return { ...prev, [mode]: { ...current, timeLeft: 0, isActive: false } };
+            }
+          });
         }, 1000);
-      } else if (activeTimer.timeLeft > 0) {
-        // Countdown Mode: Count Down
-        interval = setInterval(() => {
-          setTimers(prev => ({
-            ...prev,
-            [visibleMode]: { ...prev[visibleMode], timeLeft: prev[visibleMode].timeLeft - 1 }
-          }));
-        }, 1000);
-      } else if (activeTimer.timeLeft === 0) {
-        // Countdown Finished
-        setTimers(prev => ({
-          ...prev,
-          [visibleMode]: { ...prev[visibleMode], isActive: false }
-        }));
-        // Log Session
-        const duration = customDurations[visibleMode] * 60;
-        saveSession(duration, visibleMode, sessionLabel, "Timer Completed");
+        intervals.push(interval);
       }
-    }
-    return () => clearInterval(interval);
-  }, [timers, visibleMode, customDurations, sessionLabel]);
+    });
 
-  const saveSession = (duration, mode, label, notes) => {
+    return () => intervals.forEach(clearInterval);
+  }, [
+    timers.focus.isActive, timers.short.isActive,
+    timers.long.isActive, timers.stopwatch.isActive
+  ]);
+
+  // Handle timer completion (called when a countdown hits 0)
+  const handleTimerCompletion = useCallback((mode) => {
+    playBeep();
+    const duration = customDurations[mode] * 60;
+    saveSession(duration, mode, sessionLabel, "Timer Completed");
+
+    // Pomodoro auto-cycle: focus → short break (every 4th focus → long break)
+    if (mode === 'focus') {
+      const newCount = pomodoroCount + 1;
+      setPomodoroCount(newCount);
+      const nextMode = newCount % 4 === 0 ? 'long' : 'short';
+      setVisibleMode(nextMode);
+      // Auto-start break timer
+      setTimers(prev => ({
+        ...prev,
+        [nextMode]: { timeLeft: customDurations[nextMode] * 60, isActive: true }
+      }));
+      showToast(`Focus done! Starting ${nextMode === 'long' ? 'long' : 'short'} break.`);
+    } else if (mode === 'short' || mode === 'long') {
+      // Break finished → switch back to focus
+      setVisibleMode('focus');
+      setTimers(prev => ({
+        ...prev,
+        focus: { timeLeft: customDurations.focus * 60, isActive: false }
+      }));
+      showToast("Break over! Ready for next focus session.");
+    }
+  }, [customDurations, sessionLabel, pomodoroCount]);
+
+  // Update browser tab title with current timer
+  useEffect(() => {
+    const current = timers[visibleMode];
+    if (current.isActive) {
+      const mins = Math.floor(current.timeLeft / 60);
+      const secs = current.timeLeft % 60;
+      document.title = `${mins}:${secs < 10 ? '0' : ''}${secs} – GATE Nexus`;
+    } else {
+      document.title = 'GATE Nexus – AI Prep Suite';
+    }
+  }, [timers, visibleMode]);
+
+  const saveSession = useCallback((duration, mode, label, sessionNotes) => {
     fetch('/api/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         duration,
         mode: mode === 'stopwatch' ? 'focus' : mode,
-        notes: notes,
+        notes: sessionNotes,
         session_label: label
       })
     })
       .then(res => {
         if (!res.ok) throw new Error('Failed to save session');
         showToast("Session saved successfully!");
-        setLastUpdated(Date.now()); // Trigger refresh
+        setLastUpdated(Date.now());
       })
       .catch(err => {
         console.error(err);
         showToast("Failed to save session", "error");
       });
-  };
+  }, []);
 
   const toggleTopic = async (topicId) => {
     // Optimistic Update
@@ -484,20 +579,9 @@ function App() {
   };
 
   const switchTimerMode = (newMode) => {
-    // Pause the current timer if it's running
-    if (timers[visibleMode].isActive) {
-      setTimers(prev => ({
-        ...prev,
-        [visibleMode]: { ...prev[visibleMode], isActive: false }
-      }));
-    }
-
-    // Switch visibility
+    // Don't pause the current timer anymore — it keeps running in background!
+    // Just switch the visible display.
     setVisibleMode(newMode);
-
-    // Initialize the new mode if it hasn't been set up (though initial state handles this)
-    // or if we want to ensure it respects current customDurations if it was at 0?
-    // For now, we rely on the state being persistent.
   };
 
   // AI Helper Functions
@@ -549,8 +633,8 @@ function App() {
     <button
       onClick={() => setActiveTab(id)}
       className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${activeTab === id
-          ? 'bg-slate-800 text-white shadow-md translate-x-1'
-          : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
+        ? 'bg-slate-800 text-white shadow-md translate-x-1'
+        : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
         }`}
     >
       <Icon size={20} className={activeTab === id ? color : ''} />
@@ -634,6 +718,9 @@ function App() {
               todos={todos}
               setTodos={setTodos}
               setActiveTab={setActiveTab}
+              studyStreak={studyStreak}
+              dailyGoalMinutes={dailyGoalMinutes}
+              setDailyGoalMinutes={setDailyGoalMinutes}
             />
           )}
           {activeTab === 'syllabus-cs' && (
@@ -668,6 +755,7 @@ function App() {
           )}
           {activeTab === 'tools' && (
             <Tools
+              timers={timers}
               timerActive={timers[visibleMode].isActive}
               setTimerActive={(val) => setTimers(prev => ({ ...prev, [visibleMode]: { ...prev[visibleMode], isActive: val } }))}
               timeLeft={timers[visibleMode].timeLeft}
@@ -683,6 +771,10 @@ function App() {
               customDurations={customDurations}
               setCustomDurations={setCustomDurations}
               lastUpdated={lastUpdated}
+              pomodoroCount={pomodoroCount}
+              dailyGoalMinutes={dailyGoalMinutes}
+              setDailyGoalMinutes={setDailyGoalMinutes}
+              studyStreak={studyStreak}
             />
           )}
         </div>

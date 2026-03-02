@@ -157,9 +157,17 @@ initDB();
 app.post('/api/sessions', async (req, res) => {
   const { duration, mode, notes, date, session_label } = req.body;
 
+  // Input validation
+  if (!duration || typeof duration !== 'number' || duration <= 0) {
+    return res.status(400).json({ error: 'Invalid duration. Must be a positive number.' });
+  }
+  const validModes = ['focus', 'short', 'long', 'manual'];
+  if (mode && !validModes.includes(mode)) {
+    return res.status(400).json({ error: `Invalid mode. Must be one of: ${validModes.join(', ')}` });
+  }
+
   let endTime = new Date();
   if (date) {
-    // If manual date provided, set time to noon on that date
     endTime = new Date(date);
     endTime.setHours(12, 0, 0, 0);
   }
@@ -515,7 +523,7 @@ app.post('/api/chat', async (req, res) => {
     return res.status(500).json({ error: "API Key not configured" });
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
 
   const payload = {
     contents: [{ parts: [{ text: prompt }] }],
@@ -767,6 +775,66 @@ app.post('/api/playlists/video/toggle', async (req, res) => {
     res.json({ success: true, is_completed: newState });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Study Streak Endpoint ---
+app.get('/api/sessions/streak', async (req, res) => {
+  try {
+    const [rows] = await db.query(`
+      SELECT DISTINCT DATE(start_time) as study_date 
+      FROM study_sessions 
+      ORDER BY study_date DESC 
+      LIMIT 365
+    `);
+
+    if (rows.length === 0) return res.json({ streak: 0 });
+
+    let streak = 0;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    for (let i = 0; i < rows.length; i++) {
+      const studyDate = new Date(rows[i].study_date);
+      studyDate.setHours(0, 0, 0, 0);
+
+      const expectedDate = new Date(today);
+      expectedDate.setDate(today.getDate() - i);
+      expectedDate.setHours(0, 0, 0, 0);
+
+      if (studyDate.getTime() === expectedDate.getTime()) {
+        streak++;
+      } else if (i === 0 && streak === 0) {
+        // Today has no session yet, check from yesterday
+        const yesterday = new Date(today);
+        yesterday.setDate(today.getDate() - 1);
+        if (studyDate.getTime() === yesterday.getTime()) {
+          streak = 1;
+          for (let j = 1; j < rows.length; j++) {
+            const nextDate = new Date(rows[j].study_date);
+            nextDate.setHours(0, 0, 0, 0);
+            const nextExpected = new Date(yesterday);
+            nextExpected.setDate(yesterday.getDate() - j);
+            nextExpected.setHours(0, 0, 0, 0);
+            if (nextDate.getTime() === nextExpected.getTime()) {
+              streak++;
+            } else {
+              break;
+            }
+          }
+          break;
+        } else {
+          break;
+        }
+      } else {
+        break;
+      }
+    }
+
+    res.json({ streak });
+  } catch (err) {
+    console.error("Streak Error:", err);
+    res.json({ streak: 0 });
   }
 });
 

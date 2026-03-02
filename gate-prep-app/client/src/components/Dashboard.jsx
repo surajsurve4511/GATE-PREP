@@ -1,24 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  BarChart3, 
-  Cpu, 
-  BrainCircuit, 
-  Clock, 
+import {
+  BarChart3,
+  Cpu,
+  BrainCircuit,
+  Clock,
   Zap,
   Target,
   FileText,
   Plus,
   Trash2,
   CheckSquare,
-  Square
+  Square,
+  Flame,
+  TrendingUp
 } from 'lucide-react';
 
 const ProgressBar = ({ value, max, color = "bg-blue-500" }) => {
   const percentage = Math.min(100, Math.max(0, (value / max) * 100));
   return (
     <div className="w-full bg-slate-800 rounded-full h-2.5 mb-1 overflow-hidden">
-      <div 
-        className={`h-2.5 rounded-full transition-all duration-500 ease-out ${color}`} 
+      <div
+        className={`h-2.5 rounded-full transition-all duration-500 ease-out ${color}`}
         style={{ width: `${percentage}%` }}
       ></div>
     </div>
@@ -31,7 +33,7 @@ const Card = ({ children, className = "" }) => (
   </div>
 );
 
-const Dashboard = ({ csProgress, daProgress, todos, setTodos, setActiveTab }) => {
+const Dashboard = ({ csProgress, daProgress, todos, setTodos, setActiveTab, studyStreak, dailyGoalMinutes, setDailyGoalMinutes }) => {
   const [paperStats, setPaperStats] = useState({ cs: 0, da: 0 });
   const [playlistStats, setPlaylistStats] = useState([]);
   const [newTodo, setNewTodo] = useState("");
@@ -41,7 +43,7 @@ const Dashboard = ({ csProgress, daProgress, todos, setTodos, setActiveTab }) =>
       try {
         const res = await fetch('/api/dashboard/data');
         const data = await res.json();
-        
+
         // Process Paper Stats
         let cs = 0, da = 0;
         data.solvedPapers.forEach(p => {
@@ -98,7 +100,16 @@ const Dashboard = ({ csProgress, daProgress, todos, setTodos, setActiveTab }) =>
     <div className="space-y-6 animate-in fade-in duration-500">
       <header className="mb-8">
         <h1 className="text-3xl font-bold text-white tracking-tight">Command Center</h1>
-        <p className="text-slate-400">GATE 2027 Preparation Overview</p>
+        <div className="flex items-center gap-4 mt-1">
+          <p className="text-slate-400">GATE 2027 Preparation Overview</p>
+          {studyStreak > 0 && (
+            <div className="flex items-center gap-1.5 px-3 py-1 bg-orange-500/10 border border-orange-500/30 rounded-full">
+              <Flame size={14} className="text-orange-400" />
+              <span className="text-sm font-bold text-orange-400">{studyStreak}</span>
+              <span className="text-xs text-orange-400/60">day streak</span>
+            </div>
+          )}
+        </div>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -141,9 +152,9 @@ const Dashboard = ({ csProgress, daProgress, todos, setTodos, setActiveTab }) =>
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {playlistStats.length === 0 ? (
-             <div className="col-span-full text-center py-8 text-slate-500">
-               No courses added yet. Go to Library to add one.
-             </div>
+            <div className="col-span-full text-center py-8 text-slate-500">
+              No courses added yet. Go to Library to add one.
+            </div>
           ) : (
             playlistStats.map(playlist => (
               <div key={playlist.id} className="bg-slate-950 p-4 rounded-lg border border-slate-800 hover:border-slate-700 transition-colors">
@@ -156,10 +167,10 @@ const Dashboard = ({ csProgress, daProgress, todos, setTodos, setActiveTab }) =>
                     </div>
                   </div>
                 </div>
-                <ProgressBar 
-                  value={playlist.completed_videos} 
-                  max={playlist.total_videos || 1} 
-                  color="bg-amber-500" 
+                <ProgressBar
+                  value={playlist.completed_videos}
+                  max={playlist.total_videos || 1}
+                  color="bg-amber-500"
                 />
                 <div className="flex justify-between text-[10px] text-slate-500 mt-1 font-mono">
                   <span>0</span>
@@ -220,7 +231,7 @@ const Dashboard = ({ csProgress, daProgress, todos, setTodos, setActiveTab }) =>
           <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
             <CheckSquare className="w-5 h-5 text-emerald-400" /> Daily Goals
           </h3>
-          
+
           <form onSubmit={addTodo} className="flex gap-2 mb-4">
             <input
               type="text"
@@ -229,7 +240,7 @@ const Dashboard = ({ csProgress, daProgress, todos, setTodos, setActiveTab }) =>
               placeholder="Add a new task..."
               className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 transition-colors"
             />
-            <button 
+            <button
               type="submit"
               className="bg-emerald-500 hover:bg-emerald-600 text-white p-2 rounded-lg transition-colors"
             >
@@ -244,15 +255,14 @@ const Dashboard = ({ csProgress, daProgress, todos, setTodos, setActiveTab }) =>
               </div>
             )}
             {todos.map(todo => (
-              <div 
-                key={todo.id} 
-                className={`group flex items-center gap-3 p-3 rounded-lg border transition-all ${
-                  todo.is_done 
-                    ? 'bg-slate-900/50 border-slate-800 opacity-60' 
+              <div
+                key={todo.id}
+                className={`group flex items-center gap-3 p-3 rounded-lg border transition-all ${todo.is_done
+                    ? 'bg-slate-900/50 border-slate-800 opacity-60'
                     : 'bg-slate-800/50 border-slate-700 hover:border-slate-600'
-                }`}
+                  }`}
               >
-                <button 
+                <button
                   onClick={() => toggleTodo(todo.id)}
                   className={`flex-shrink-0 transition-colors ${todo.is_done ? 'text-emerald-500' : 'text-slate-400 hover:text-white'}`}
                 >
@@ -261,7 +271,7 @@ const Dashboard = ({ csProgress, daProgress, todos, setTodos, setActiveTab }) =>
                 <span className={`flex-1 text-sm ${todo.is_done ? 'line-through text-slate-500' : 'text-slate-200'}`}>
                   {todo.text}
                 </span>
-                <button 
+                <button
                   onClick={() => deleteTodo(todo.id)}
                   className="text-slate-500 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all"
                 >
