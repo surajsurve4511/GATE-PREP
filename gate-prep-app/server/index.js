@@ -213,9 +213,12 @@ app.get('/api/sessions/stats', async (req, res) => {
 app.get('/api/sessions/analysis', async (req, res) => {
   try {
     const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-    const weekStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    // Use local time format (not .toISOString() which converts to UTC and breaks midnight reset)
+    const pad = (n) => String(n).padStart(2, '0');
+    const todayStart = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} 00:00:00`;
+    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const weekStart = `${weekAgo.getFullYear()}-${pad(weekAgo.getMonth()+1)}-${pad(weekAgo.getDate())} 00:00:00`;
+    const monthStart = `${now.getFullYear()}-${pad(now.getMonth()+1)}-01 00:00:00`;
 
     // Helper to safely get total
     const getTotal = async (query, params) => {

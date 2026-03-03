@@ -611,6 +611,7 @@ const Tools = ({
                   <tr>
                     <th className="px-4 py-3 rounded-l-lg">Date</th>
                     <th className="px-4 py-3">Mode</th>
+                    <th className="px-4 py-3">Label</th>
                     <th className="px-4 py-3">Duration</th>
                     <th className="px-4 py-3">Notes</th>
                     <th className="px-4 py-3 rounded-r-lg w-10"></th>
@@ -619,7 +620,7 @@ const Tools = ({
                 <tbody className="divide-y divide-slate-800">
                   {history.length === 0 && (
                     <tr>
-                      <td colSpan="5" className="px-4 py-8 text-center text-slate-600">No sessions recorded yet.</td>
+                      <td colSpan="6" className="px-4 py-8 text-center text-slate-600">No sessions recorded yet.</td>
                     </tr>
                   )}
                   {history.map((session) => (
@@ -635,6 +636,9 @@ const Tools = ({
                           }`}>
                           {session.mode.toUpperCase()}
                         </span>
+                      </td>
+                      <td className="px-4 py-3 text-slate-200 truncate max-w-[150px]" title={session.session_label || ''}>
+                        {session.session_label || <span className="text-slate-600">—</span>}
                       </td>
                       <td className="px-4 py-3 font-medium text-white">{formatDuration(session.duration)}</td>
                       <td className="px-4 py-3 truncate max-w-[200px]">{session.notes}</td>

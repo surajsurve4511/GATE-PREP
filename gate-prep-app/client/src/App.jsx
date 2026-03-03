@@ -440,7 +440,10 @@ function App() {
   const handleTimerCompletion = useCallback((mode) => {
     playBeep();
     const duration = customDurations[mode] * 60;
-    saveSession(duration, mode, sessionLabel, "Timer Completed");
+    const noteText = sessionLabel
+      ? `${sessionLabel} (Completed)`
+      : "Timer Completed";
+    saveSession(duration, mode, sessionLabel, noteText);
 
     // Pomodoro auto-cycle: focus → short break (every 4th focus → long break)
     if (mode === 'focus') {
@@ -569,7 +572,10 @@ function App() {
     }
 
     if (duration > 60) { // Only log if > 1 minute
-      saveSession(duration, visibleMode, sessionLabel, visibleMode === 'stopwatch' ? "Stopwatch Session" : "Session Stopped");
+      const noteText = sessionLabel
+        ? `${sessionLabel} (${visibleMode === 'stopwatch' ? 'Stopwatch' : 'Stopped'})`
+        : (visibleMode === 'stopwatch' ? "Stopwatch Session" : "Session Stopped");
+      saveSession(duration, visibleMode, sessionLabel, noteText);
     } else {
       showToast("Session too short to save", "error");
     }
