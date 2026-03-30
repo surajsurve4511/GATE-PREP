@@ -21,9 +21,9 @@ const initDB = async () => {
     // Study Sessions History
     await db.query(`
       CREATE TABLE IF NOT EXISTS study_sessions (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        start_time DATETIME,
-        end_time DATETIME,
+        id SERIAL PRIMARY KEY,
+        start_time TIMESTAMP,
+        end_time TIMESTAMP,
         duration INT, 
         mode VARCHAR(20),
         session_label VARCHAR(255),
@@ -55,7 +55,7 @@ const initDB = async () => {
     // Todos
     await db.query(`
       CREATE TABLE IF NOT EXISTS todos (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         text VARCHAR(255) NOT NULL,
         is_done BOOLEAN DEFAULT FALSE,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -67,14 +67,14 @@ const initDB = async () => {
       CREATE TABLE IF NOT EXISTS syllabus_progress (
         topic_id VARCHAR(255) PRIMARY KEY,
         is_completed BOOLEAN DEFAULT FALSE,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
 
     // Resources
     await db.query(`
       CREATE TABLE IF NOT EXISTS resources (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         title VARCHAR(255) NOT NULL,
         type VARCHAR(50),
         url TEXT,
@@ -112,7 +112,7 @@ const initDB = async () => {
     // Library Paths
     await db.query(`
       CREATE TABLE IF NOT EXISTS library_paths (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
         path TEXT NOT NULL,
         type VARCHAR(50),
@@ -124,23 +124,23 @@ const initDB = async () => {
     // Topic PYQ Progress
     await db.query(`
       CREATE TABLE IF NOT EXISTS topic_pyq_progress (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         topic_name VARCHAR(255) NOT NULL,
         year VARCHAR(10) NOT NULL,
         is_solved BOOLEAN DEFAULT FALSE,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY unique_topic_pyq (topic_name, year)
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (topic_name, year)
       )
     `);
 
     // Paper Progress (Full Question Papers)
     await db.query(`
       CREATE TABLE IF NOT EXISTS paper_progress (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         year INT NOT NULL,
         stream VARCHAR(10) NOT NULL,
         is_solved BOOLEAN DEFAULT FALSE,
-        UNIQUE KEY unique_paper (year, stream)
+        UNIQUE (year, stream)
       )
     `);
 
@@ -266,7 +266,7 @@ app.get('/api/todos', async (req, res) => {
 app.post('/api/todos', async (req, res) => {
   const { text } = req.body;
   try {
-    const [result] = await db.query('INSERT INTO todos (text) VALUES (?)', [text]);
+    const [result] = await db.query('INSERT INTO todos (text) VALUES (?) RETURNING id', [text]);
     res.json({ id: result.insertId, text, is_done: false });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -339,7 +339,7 @@ app.get('/api/library/roots', async (req, res) => {
 app.post('/api/library/roots', async (req, res) => {
   const { name, path, type, category } = req.body;
   try {
-    const [result] = await db.query('INSERT INTO library_paths (name, path, type, category) VALUES (?, ?, ?, ?)', [name, path, type, category]);
+    const [result] = await db.query('INSERT INTO library_paths (name, path, type, category) VALUES (?, ?, ?, ?) RETURNING id', [name, path, type, category]);
     res.json({ id: result.insertId, name, path, type, category });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -353,7 +353,7 @@ app.get('/api/library/list', async (req, res) => {
 
   // Security Check: Ensure path starts with one of our allowed roots
   try {
-    const [roots] = await db.query('SELECT path FROM library_paths WHERE type = "FOLDER"');
+    const [roots] = await db.query("SELECT path FROM library_paths WHERE type = 'FOLDER'");
     const allowed = roots.some(r => dirPath.startsWith(r.path));
 
     // For now, allowing all local paths since it's a local tool for the user
@@ -479,7 +479,7 @@ app.get('/api/subjects/:subjectId/topics', async (req, res) => {
 app.post('/api/topics', async (req, res) => {
   const { subject_id, name } = req.body;
   try {
-    const [result] = await db.query('INSERT INTO topics (subject_id, name) VALUES (?, ?)', [subject_id, name]);
+    const [result] = await db.query('INSERT INTO topics (subject_id, name) VALUES (?, ?) RETURNING id', [subject_id, name]);
     res.json({ id: result.insertId, subject_id, name, status: 'NOT_STARTED' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -510,7 +510,7 @@ app.get('/api/resources', async (req, res) => {
 app.post('/api/resources', async (req, res) => {
   const { title, type, url, subject_id, category } = req.body;
   try {
-    const [result] = await db.query('INSERT INTO resources (title, type, url, subject_id, category) VALUES (?, ?, ?, ?, ?)', [title, type, url, subject_id, category]);
+    const [result] = await db.query('INSERT INTO resources (title, type, url, subject_id, category) VALUES (?, ?, ?, ?, ?) RETURNING id', [title, type, url, subject_id, category]);
     res.json({ id: result.insertId, ...req.body });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -570,7 +570,7 @@ app.get('/api/sessions/chart', async (req, res) => {
         SELECT DATE(start_time) as date, 
         SUM(CASE WHEN mode IN ('focus', 'manual') THEN duration ELSE -duration END) as total_seconds
         FROM study_sessions
-        WHERE start_time >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+        WHERE start_time >= CURRENT_DATE - INTERVAL '6 day'
         GROUP BY DATE(start_time)
       `;
     } else if (view === 'weekly') {
@@ -595,11 +595,11 @@ app.get('/api/sessions/chart', async (req, res) => {
       // Simplified weekly query: Group by Year-Week
       // Fix for only_full_group_by: Group by the exact date expression
       query = `
-        SELECT DATE(DATE_SUB(start_time, INTERVAL WEEKDAY(start_time) DAY)) as date, 
+        SELECT DATE_TRUNC('week', start_time)::date as date,
         SUM(CASE WHEN mode IN ('focus', 'manual') THEN duration ELSE -duration END) as total_seconds
         FROM study_sessions
-        WHERE start_time >= DATE_SUB(CURDATE(), INTERVAL 4 WEEK)
-        GROUP BY DATE(DATE_SUB(start_time, INTERVAL WEEKDAY(start_time) DAY))
+        WHERE start_time >= CURRENT_DATE - INTERVAL '4 week'
+        GROUP BY DATE_TRUNC('week', start_time)::date
       `;
     } else if (view === 'monthly') {
       // Last 6 months
@@ -613,11 +613,11 @@ app.get('/api/sessions/chart', async (req, res) => {
         });
       }
       query = `
-        SELECT DATE_FORMAT(start_time, '%Y-%m') as date, 
+        SELECT TO_CHAR(start_time, 'YYYY-MM') as date,
         SUM(CASE WHEN mode IN ('focus', 'manual') THEN duration ELSE -duration END) as total_seconds
         FROM study_sessions
-        WHERE start_time >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH)
-        GROUP BY DATE_FORMAT(start_time, '%Y-%m')
+        WHERE start_time >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '5 month'
+        GROUP BY TO_CHAR(start_time, 'YYYY-MM')
       `;
     }
 
@@ -693,29 +693,22 @@ app.post('/api/playlists', async (req, res) => {
 
     // Save Playlist
     await db.query(
-      'INSERT INTO playlists (id, title, url, thumbnail, subject_id) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title=?, thumbnail=?',
-      [playlistId, playlist.title, playlist.url, playlist.thumbnail || '', subject_id, playlist.title, playlist.thumbnail || '']
+      `INSERT INTO playlists (id, title, url, thumbnail, subject_id)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (id)
+       DO UPDATE SET title = EXCLUDED.title, thumbnail = EXCLUDED.thumbnail`,
+      [playlistId, playlist.title, playlist.url, playlist.thumbnail || '', subject_id]
     );
 
     // Save Videos
-    const values = playlist.videos.map((item, index) => [
-      item.videoId,
-      playlistId,
-      item.title,
-      item.thumbnail || '',
-      index
-    ]);
-
-    // Bulk Insert in Chunks (to handle large playlists without hitting SQL packet limits)
-    const chunkSize = 100; // Insert 100 videos at a time
-    for (let i = 0; i < values.length; i += chunkSize) {
-      const chunk = values.slice(i, i + chunkSize);
-      if (chunk.length > 0) {
-        await db.query(
-          'INSERT IGNORE INTO playlist_videos (id, playlist_id, title, thumbnail, position) VALUES ?',
-          [chunk]
-        );
-      }
+    for (let index = 0; index < playlist.videos.length; index++) {
+      const item = playlist.videos[index];
+      await db.query(
+        `INSERT INTO playlist_videos (id, playlist_id, title, thumbnail, position)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO NOTHING`,
+        [item.videoId, playlistId, item.title, item.thumbnail || '', index]
+      );
     }
 
     res.json({ success: true, playlistId: playlistId, title: playlist.title });
@@ -740,10 +733,10 @@ app.get('/api/playlists', async (req, res) => {
       SELECT 
         p.*, 
         COUNT(pv.id) as total_videos, 
-        SUM(CASE WHEN pv.is_completed = 1 THEN 1 ELSE 0 END) as completed_videos 
+        SUM(CASE WHEN pv.is_completed = TRUE THEN 1 ELSE 0 END) as completed_videos 
       FROM playlists p 
       LEFT JOIN playlist_videos pv ON p.id = pv.playlist_id 
-      GROUP BY p.id 
+      GROUP BY p.id, p.title, p.url, p.thumbnail, p.subject_id, p.created_at
       ORDER BY p.created_at DESC
     `;
     const [rows] = await db.query(query);
@@ -867,9 +860,13 @@ app.post('/api/shutdown', async (req, res) => {
   }, 500);
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+if (process.env.NODE_ENV !== 'production' && !process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
+module.exports = app;
 
 // --- Dashboard Routes ---
 app.get('/api/dashboard/data', async (req, res) => {
@@ -881,18 +878,18 @@ app.get('/api/dashboard/data', async (req, res) => {
         p.title, 
         p.thumbnail,
         COUNT(pv.id) as total_videos, 
-        SUM(CASE WHEN pv.is_completed = 1 THEN 1 ELSE 0 END) as completed_videos 
+        SUM(CASE WHEN pv.is_completed = TRUE THEN 1 ELSE 0 END) as completed_videos 
       FROM playlists p 
       LEFT JOIN playlist_videos pv ON p.id = pv.playlist_id 
-      GROUP BY p.id 
+      GROUP BY p.id
       ORDER BY p.created_at DESC
     `);
 
     // 2. Topic PYQ Stats
-    const [topics] = await db.query('SELECT * FROM topic_pyq_progress WHERE is_solved = 1');
+    const [topics] = await db.query('SELECT * FROM topic_pyq_progress WHERE is_solved = TRUE');
 
     // 3. Paper Stats
-    const [papers] = await db.query('SELECT * FROM paper_progress WHERE is_solved = 1');
+    const [papers] = await db.query('SELECT * FROM paper_progress WHERE is_solved = TRUE');
 
     res.json({
       playlists,

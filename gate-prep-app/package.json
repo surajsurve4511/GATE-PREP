@@ -5,9 +5,12 @@
   "scripts": {
     "install-all": "npm install && cd client && npm install && cd ../server && npm install",
     "start": "concurrently --kill-others \"cd server && npm start\" \"cd client && npm run dev\" --names \"SERVER,CLIENT\" --prefix-colors \"blue,magenta\"",
-    "dev": "concurrently --kill-others \"cd server && npm run dev\" \"cd client && npm run dev\" --names \"SERVER,CLIENT\" --prefix-colors \"blue,magenta\""
+    "dev": "concurrently --kill-others \"cd server && npm run dev\" \"cd client && npm run dev\" --names \"SERVER,CLIENT\" --prefix-colors \"blue,magenta\"",
+    "desktop": "electron --no-sandbox --disable-gpu-sandbox ./electron/main.js",
+    "desktop:linux": "electron --no-sandbox --disable-gpu-sandbox ./electron/main.js"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "concurrently": "^8.2.2",
+    "electron": "^37.2.0"
   }
 }

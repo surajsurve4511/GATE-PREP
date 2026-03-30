@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Clock,
   BarChart3,
-  Terminal,
   BrainCircuit,
   Cpu,
   Library as LibraryIcon,
@@ -662,8 +661,8 @@ function App() {
       {/* Sidebar */}
       <aside className="w-64 border-r border-slate-800 bg-slate-950 hidden md:flex flex-col p-4 fixed h-full z-10">
         <div className="flex items-center gap-2 px-4 mb-10">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-blue-600 flex items-center justify-center">
-            <Terminal size={20} className="text-white" />
+          <div className="w-8 h-8 rounded-lg overflow-hidden border border-slate-700">
+            <img src="/physics.png" alt="GATE Nexus logo" className="w-full h-full object-cover" />
           </div>
           <div>
             <h1 className="font-bold text-white tracking-tight">GATE Nexus</h1>
@@ -706,7 +705,7 @@ function App() {
       {/* Mobile Header */}
       <div className="md:hidden fixed top-0 w-full bg-slate-950 border-b border-slate-800 z-20 p-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Terminal className="text-emerald-500" />
+          <img src="/physics.png" alt="GATE Nexus logo" className="w-6 h-6 rounded object-cover" />
           <span className="font-bold text-white">GATE Nexus</span>
         </div>
         <button onClick={() => setActiveTab('dashboard')} className="text-slate-400">
