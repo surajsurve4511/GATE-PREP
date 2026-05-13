@@ -145,6 +145,57 @@ const initDB = async () => {
     `);
 
     console.log("Database schema initialized/updated.");
+    
+    // New tables for GATE+UPSC combined system
+    await db.query(`CREATE TABLE IF NOT EXISTS upsc_syllabus_progress (
+      topic_id VARCHAR(255) PRIMARY KEY,
+      is_completed BOOLEAN DEFAULT FALSE,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`);
+
+    await db.query(`CREATE TABLE IF NOT EXISTS study_phases (
+      id SERIAL PRIMARY KEY,
+      phase_number INT NOT NULL,
+      title VARCHAR(255) NOT NULL,
+      start_date DATE,
+      end_date DATE,
+      status VARCHAR(20) DEFAULT 'upcoming',
+      notes TEXT,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`);
+
+    await db.query(`CREATE TABLE IF NOT EXISTS current_affairs (
+      id SERIAL PRIMARY KEY,
+      date DATE NOT NULL,
+      headline VARCHAR(500) NOT NULL,
+      source VARCHAR(100) DEFAULT 'The Hindu',
+      notes TEXT,
+      linked_topic VARCHAR(100),
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`);
+
+    await db.query(`CREATE TABLE IF NOT EXISTS weekly_reviews (
+      id SERIAL PRIMARY KEY,
+      week_start DATE NOT NULL,
+      completed_plan TEXT,
+      slipped_items TEXT,
+      adjustments TEXT,
+      gate_score INT,
+      upsc_score INT,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`);
+
+    await db.query(`CREATE TABLE IF NOT EXISTS study_schedule (
+      id SERIAL PRIMARY KEY,
+      day_type VARCHAR(20) NOT NULL DEFAULT 'weekday',
+      time_slot VARCHAR(50) NOT NULL,
+      block_name VARCHAR(100) NOT NULL,
+      activity TEXT,
+      notes TEXT,
+      is_active BOOLEAN DEFAULT TRUE
+    )`);
+
+    console.log("Extended schema (UPSC + Planner) initialized.");
   } catch (err) {
     console.error("Schema Init Error:", err);
   }
@@ -832,6 +883,100 @@ app.get('/api/sessions/streak', async (req, res) => {
     console.error("Streak Error:", err);
     res.json({ streak: 0 });
   }
+});
+
+// --- UPSC Syllabus Progress Routes ---
+app.get('/api/upsc/progress', async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT * FROM upsc_syllabus_progress');
+    const map = {};
+    rows.forEach(r => map[r.topic_id] = r.is_completed);
+    res.json(map);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/upsc/toggle', async (req, res) => {
+  const { topic_id } = req.body;
+  try {
+    const [existing] = await db.query('SELECT is_completed FROM upsc_syllabus_progress WHERE topic_id = ?', [topic_id]);
+    let newState = true;
+    if (existing.length > 0) {
+      newState = !existing[0].is_completed;
+      await db.query('UPDATE upsc_syllabus_progress SET is_completed = ? WHERE topic_id = ?', [newState, topic_id]);
+    } else {
+      await db.query('INSERT INTO upsc_syllabus_progress (topic_id, is_completed) VALUES (?, TRUE)', [topic_id]);
+    }
+    res.json({ success: true, is_completed: newState });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// --- Study Phases Routes ---
+app.get('/api/phases', async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT * FROM study_phases ORDER BY phase_number ASC');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.put('/api/phases/:id', async (req, res) => {
+  const { status, notes } = req.body;
+  try {
+    await db.query('UPDATE study_phases SET status = ?, notes = ? WHERE id = ?', [status, notes, req.params.id]);
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// --- Current Affairs Routes ---
+app.get('/api/affairs', async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT * FROM current_affairs ORDER BY date DESC LIMIT 50');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/affairs', async (req, res) => {
+  const { date, headline, source, notes, linked_topic } = req.body;
+  try {
+    const [result] = await db.query(
+      'INSERT INTO current_affairs (date, headline, source, notes, linked_topic) VALUES (?, ?, ?, ?, ?) RETURNING id',
+      [date || new Date().toISOString().split('T')[0], headline, source || 'The Hindu', notes, linked_topic]
+    );
+    res.json({ id: result.insertId, ...req.body });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.delete('/api/affairs/:id', async (req, res) => {
+  try {
+    await db.query('DELETE FROM current_affairs WHERE id = ?', [req.params.id]);
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// --- Weekly Reviews Routes ---
+app.get('/api/reviews', async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT * FROM weekly_reviews ORDER BY week_start DESC LIMIT 20');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/reviews', async (req, res) => {
+  const { week_start, completed_plan, slipped_items, adjustments, gate_score, upsc_score } = req.body;
+  try {
+    const [result] = await db.query(
+      'INSERT INTO weekly_reviews (week_start, completed_plan, slipped_items, adjustments, gate_score, upsc_score) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+      [week_start, completed_plan, slipped_items, adjustments, gate_score, upsc_score]
+    );
+    res.json({ id: result.insertId, ...req.body });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// --- Study Schedule Routes ---
+app.get('/api/schedule', async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT * FROM study_schedule WHERE is_active = TRUE ORDER BY id ASC');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // --- System Routes ---
