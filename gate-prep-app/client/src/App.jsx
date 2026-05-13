@@ -31,7 +31,7 @@ const Toast = ({ message, type, onClose }) => (
 );
 
 // --- Data: Syllabus Definitions with Weightage ---
-// (Ideally fetched from DB, but hardcoded here to match example.jsx structure for now)
+// (Ideally fetched from DB, but currently hardcoded for local runtime)
 const SYLLABUS_CS = [
   {
     id: 1,
