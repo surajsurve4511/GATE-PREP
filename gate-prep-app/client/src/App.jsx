@@ -101,6 +101,30 @@ function App() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiContent, setAiContent] = useState({ title: '', body: '' });
 
+  // ═══ UNIFIED MIND STATE (shared across all components) ═══
+  const [xpData, setXpData] = useState({ total_xp: 0, level: 1, xp_in_level: 0, xp_for_next: 100, title: 'Beginner' });
+  const [todayXp, setTodayXp] = useState(0);
+  const [intentions, setIntentions] = useState(null);
+  const [whatNow, setWhatNow] = useState(null);
+  const [dueReviews, setDueReviews] = useState([]);
+  const [achievements, setAchievements] = useState([]);
+
+  const refreshXp = useCallback(async () => {
+    try {
+      const [xpRes, todayRes] = await Promise.all([fetch('/api/xp/total'), fetch('/api/xp/today')]);
+      if (xpRes.ok) setXpData(await xpRes.json());
+      if (todayRes.ok) { const d = await todayRes.json(); setTodayXp(d.today_xp); }
+    } catch (e) {}
+  }, []);
+
+  const refreshIntentions = useCallback(async () => {
+    try { const res = await fetch('/api/intentions/today'); if (res.ok) setIntentions(await res.json()); } catch (e) {}
+  }, []);
+
+  const refreshReviews = useCallback(async () => {
+    try { const res = await fetch('/api/reviews/due'); if (res.ok) setDueReviews(await res.json()); } catch (e) {}
+  }, []);
+
   // Timer State
   const [sessionLabel, setSessionLabel] = useState('');
   const [customDurations, setCustomDurations] = useState(() => {
@@ -132,23 +156,29 @@ function App() {
   useEffect(() => { localStorage.setItem('gate_custom_durations', JSON.stringify(customDurations)); }, [customDurations]);
   useEffect(() => { localStorage.setItem('gate_daily_goal', String(dailyGoalMinutes)); }, [dailyGoalMinutes]);
 
-  // Initial Fetch
+  // ═══ UNIFIED INITIAL FETCH (one soul) ═══
   useEffect(() => {
-    const fetchData = async () => {
+    const fetchAll = async () => {
       try {
-        const todoRes = await fetch('/api/todos');
-        if (todoRes.ok) setTodos(await todoRes.json());
-        const progressRes = await fetch('/api/syllabus/progress');
-        if (progressRes.ok) setCheckedTopics(await progressRes.json());
+        const [todoRes, progressRes, streakRes, xpRes, todayXpRes, intRes, whatRes, revRes, achRes] = await Promise.allSettled([
+          fetch('/api/todos'), fetch('/api/syllabus/progress'), fetch('/api/sessions/streak'),
+          fetch('/api/xp/total'), fetch('/api/xp/today'), fetch('/api/intentions/today'),
+          fetch('/api/smart/whatnow'), fetch('/api/reviews/due'), fetch('/api/achievements')
+        ]);
+        if (todoRes.status === 'fulfilled' && todoRes.value.ok) setTodos(await todoRes.value.json());
+        if (progressRes.status === 'fulfilled' && progressRes.value.ok) setCheckedTopics(await progressRes.value.json());
+        if (streakRes.status === 'fulfilled' && streakRes.value.ok) { const d = await streakRes.value.json(); setStudyStreak(d.streak || 0); }
+        if (xpRes.status === 'fulfilled' && xpRes.value.ok) setXpData(await xpRes.value.json());
+        if (todayXpRes.status === 'fulfilled' && todayXpRes.value.ok) { const d = await todayXpRes.value.json(); setTodayXp(d.today_xp); }
+        if (intRes.status === 'fulfilled' && intRes.value.ok) setIntentions(await intRes.value.json());
+        if (whatRes.status === 'fulfilled' && whatRes.value.ok) setWhatNow(await whatRes.value.json());
+        if (revRes.status === 'fulfilled' && revRes.value.ok) setDueReviews(await revRes.value.json());
+        if (achRes.status === 'fulfilled' && achRes.value.ok) setAchievements(await achRes.value.json());
         const savedNotes = localStorage.getItem('gate_notes');
         if (savedNotes) setNotes(savedNotes);
-        try {
-          const streakRes = await fetch('/api/sessions/streak');
-          if (streakRes.ok) { const streakData = await streakRes.json(); setStudyStreak(streakData.streak || 0); }
-        } catch (e) { }
       } catch (err) { console.error(err); }
     };
-    fetchData();
+    fetchAll();
   }, []);
 
   useEffect(() => { localStorage.setItem('gate_notes', notes); }, [notes]);
@@ -314,8 +344,26 @@ function App() {
           <NavItem id="tools" icon={Clock} label="Timer" color="text-pink-400" />
         </nav>
 
-        <div className="px-4 py-4 border-t border-slate-800">
-          <div className="flex items-center gap-3 mb-4">
+        <div className="px-4 py-4 border-t border-slate-800 space-y-3">
+          {/* XP Level in Sidebar */}
+          <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-500/5 border border-amber-500/10">
+            <div className="w-7 h-7 rounded-md bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-xs font-black text-white">
+              {xpData.level}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-xs text-white font-medium">{xpData.title}</div>
+              <div className="w-full bg-slate-800 rounded-full h-1 mt-0.5 overflow-hidden">
+                <div className="h-1 rounded-full bg-amber-500" style={{ width: `${Math.min(100, (xpData.xp_in_level / xpData.xp_for_next) * 100)}%` }} />
+              </div>
+            </div>
+            <div className="text-[9px] text-slate-500">{xpData.total_xp}</div>
+          </div>
+          {dueReviews.length > 0 && (
+            <button onClick={() => setActiveTab('dashboard')} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 transition-colors text-xs font-medium">
+              🔄 {dueReviews.length} review{dueReviews.length > 1 ? 's' : ''} due
+            </button>
+          )}
+          <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-amber-500 flex items-center justify-center text-xs font-bold text-white">S</div>
             <div className="text-sm">
               <div className="text-white font-medium">Suraj</div>
@@ -360,7 +408,15 @@ function App() {
           {activeTab === 'dashboard' && (
             <Dashboard csProgress={csProgress} daProgress={daProgress} todos={todos} setTodos={setTodos}
               setActiveTab={setActiveTab} studyStreak={studyStreak} dailyGoalMinutes={dailyGoalMinutes}
-              setDailyGoalMinutes={setDailyGoalMinutes} />
+              setDailyGoalMinutes={setDailyGoalMinutes}
+              xpData={xpData} todayXp={todayXp} intentions={intentions} setIntentions={setIntentions}
+              whatNow={whatNow} dueReviews={dueReviews} achievements={achievements}
+              refreshXp={refreshXp} refreshIntentions={refreshIntentions} refreshReviews={refreshReviews}
+              onStart5Min={(mins) => {
+                setCustomDurations(prev => ({ ...prev, focus: mins }));
+                setTimers(prev => ({ ...prev, focus: { timeLeft: mins * 60, isActive: true } }));
+                setVisibleMode('focus'); setSessionLabel('Just 5 Minutes'); setActiveTab('tools');
+              }} />
           )}
           {activeTab === 'syllabus-cs' && (
             <Syllabus data={SYLLABUS_CS} title="CS" colorClass="text-emerald-400" checkedTopics={checkedTopics}
@@ -373,6 +429,7 @@ function App() {
           {activeTab === 'upsc-syllabus' && (
             <UPSCSyllabus handleExplainTopic={handleExplainTopic} />
           )}
+
           {activeTab === 'planner' && <StudyPlanner />}
           {activeTab === 'library' && (
             <Library library={library} setLibrary={setLibrary} SYLLABUS_CS={SYLLABUS_CS} SYLLABUS_DA={SYLLABUS_DA} />
@@ -385,7 +442,8 @@ function App() {
               formatTime={formatTime} sessionLabel={sessionLabel} setSessionLabel={setSessionLabel}
               customDurations={customDurations} setCustomDurations={setCustomDurations} lastUpdated={lastUpdated}
               pomodoroCount={pomodoroCount} dailyGoalMinutes={dailyGoalMinutes}
-              setDailyGoalMinutes={setDailyGoalMinutes} studyStreak={studyStreak} />
+              setDailyGoalMinutes={setDailyGoalMinutes} studyStreak={studyStreak}
+              refreshXp={refreshXp} xpData={xpData} todayXp={todayXp} />
           )}
         </div>
       </main>

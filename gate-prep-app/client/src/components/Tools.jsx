@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Pause, Play, RotateCcw, Square, FileText, History, Calendar, Clock, BarChart2, Plus, Maximize2, Minimize2, Settings, Tag, Trash2, Flame, Target, Keyboard } from 'lucide-react';
+import { Pause, Play, RotateCcw, Square, FileText, History, Calendar, Clock, BarChart2, Plus, Maximize2, Minimize2, Settings, Tag, Trash2, Flame, Target, Keyboard, Brain, Sparkles, Award } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from 'recharts';
 
 const Card = ({ children, className = "" }) => (
@@ -97,7 +97,8 @@ const Tools = ({
   timers, timerActive, setTimerActive, timeLeft, timerMode, resetTimer, stopTimer, switchTimerMode,
   notes, setNotes, formatTime,
   sessionLabel, setSessionLabel, customDurations, setCustomDurations, lastUpdated,
-  pomodoroCount, dailyGoalMinutes, setDailyGoalMinutes, studyStreak
+  pomodoroCount, dailyGoalMinutes, setDailyGoalMinutes, studyStreak,
+  refreshXp, xpData, todayXp
 }) => {
   const [analysis, setAnalysis] = useState({ daily: 0, weekly: 0, monthly: 0, total: 0 });
   const [history, setHistory] = useState([]);
@@ -107,6 +108,37 @@ const Tools = ({
   const [manualSession, setManualSession] = useState({ duration: 30, notes: '', date: new Date().toISOString().split('T')[0] });
   const [focusMode, setFocusMode] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  // Focus Journal Modal
+  const [journalOpen, setJournalOpen] = useState(false);
+  const [journalData, setJournalData] = useState({ focus: 3, energy: 'medium', learned: '', mood: 'neutral' });
+  const [lastXpEarned, setLastXpEarned] = useState(0);
+
+  // Enhanced stop: award XP + open journal
+  const handleEnhancedStop = async () => {
+    const elapsed = timerMode === 'stopwatch' ? timeLeft : (customDurations[timerMode] * 60) - timeLeft;
+    const minutes = Math.floor(elapsed / 60);
+    stopTimer();
+    if (minutes >= 1 && (timerMode === 'focus' || timerMode === 'stopwatch')) {
+      const xp = Math.max(5, Math.min(50, minutes));
+      try {
+        await fetch('/api/xp/add', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ xp_earned: xp, source: 'session', notes: sessionLabel || `${minutes}min session` }) });
+        setLastXpEarned(xp);
+        if (refreshXp) refreshXp();
+      } catch (e) {}
+      if (minutes >= 5) setJournalOpen(true);
+    }
+  };
+
+  const submitJournal = async () => {
+    try {
+      await fetch('/api/journal', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ focus_rating: journalData.focus, energy_level: journalData.energy, what_learned: journalData.learned, mood: journalData.mood }) });
+      if (refreshXp) refreshXp();
+    } catch (e) {}
+    setJournalOpen(false);
+    setJournalData({ focus: 3, energy: 'medium', learned: '', mood: 'neutral' });
+  };
 
   useEffect(() => {
     fetchAnalysis();
@@ -214,7 +246,16 @@ const Tools = ({
     <div className="space-y-8 animate-in fade-in">
       {/* Header with Focus Mode + Keyboard Hints */}
       <div className="flex justify-between items-center">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          {/* XP Badge */}
+          {xpData && (
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-500/5 border border-amber-500/20 rounded-full">
+              <Award size={14} className="text-amber-400" />
+              <span className="text-sm font-bold text-amber-400">Lv.{xpData.level}</span>
+              <span className="text-xs text-slate-500">{xpData.total_xp} XP</span>
+              {todayXp > 0 && <span className="text-[10px] text-emerald-400">+{todayXp}</span>}
+            </div>
+          )}
           {/* Study Streak Badge */}
           {studyStreak > 0 && (
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-orange-500/10 border border-orange-500/30 rounded-full">
@@ -228,6 +269,13 @@ const Tools = ({
             <Target size={14} className="text-emerald-400" />
             <span className="text-xs text-slate-400">Pomodoro #{pomodoroCount + 1}</span>
           </div>
+          {/* Last XP earned flash */}
+          {lastXpEarned > 0 && (
+            <div className="flex items-center gap-1 px-2 py-1 bg-emerald-500/20 border border-emerald-500/30 rounded-full animate-bounce">
+              <Sparkles size={12} className="text-emerald-400" />
+              <span className="text-xs font-bold text-emerald-400">+{lastXpEarned} XP</span>
+            </div>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <div className="hidden md:flex items-center gap-1 text-[10px] text-slate-600 bg-slate-900 px-2 py-1 rounded border border-slate-800">
@@ -393,9 +441,9 @@ const Tools = ({
               {timerActive ? <Pause size={28} fill="currentColor" /> : <Play size={28} fill="currentColor" className="ml-1" />}
             </button>
             <button
-              onClick={stopTimer}
+              onClick={handleEnhancedStop}
               className="w-16 h-16 rounded-full bg-red-500/20 text-red-500 flex items-center justify-center hover:bg-red-500/30 transition-colors border border-red-500/50"
-              title="Stop & Save"
+              title="Stop, Save & Earn XP"
             >
               <Square size={24} fill="currentColor" />
             </button>
@@ -659,6 +707,60 @@ const Tools = ({
           </Card>
         </>
       )}
+
+      {/* Focus Journal Modal */}
+      <FocusJournalModal open={journalOpen} onClose={() => setJournalOpen(false)}
+        data={journalData} setData={setJournalData} onSubmit={submitJournal} />
+    </div>
+  );
+};
+
+// Focus Journal Modal (integrated)
+const FocusJournalModal = ({ open, onClose, data, setData, onSubmit }) => {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4" onClick={e => e.stopPropagation()}>
+        <h3 className="text-lg font-bold text-white flex items-center gap-2"><Brain className="w-5 h-5 text-violet-400" /> Session Reflection</h3>
+        <p className="text-xs text-slate-400">Students who reflect retain 40% more. This takes 30 seconds.</p>
+        <div>
+          <label className="text-xs text-slate-400 block mb-2">How focused were you?</label>
+          <div className="flex gap-2">
+            {[1,2,3,4,5].map(n => (
+              <button key={n} onClick={() => setData({...data, focus: n})}
+                className={`flex-1 py-2 rounded-lg text-sm font-bold transition-all ${data.focus === n ? 'bg-violet-500 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}>{n}</button>
+            ))}
+          </div>
+          <div className="flex justify-between text-[10px] text-slate-500 mt-1"><span>Distracted</span><span>Deep Flow</span></div>
+        </div>
+        <div>
+          <label className="text-xs text-slate-400 block mb-2">Energy</label>
+          <div className="flex gap-2">
+            {['low','medium','high','peak'].map(e => (
+              <button key={e} onClick={() => setData({...data, energy: e})}
+                className={`flex-1 py-2 rounded-lg text-xs capitalize ${data.energy === e ? 'bg-cyan-500 text-white' : 'bg-slate-800 text-slate-400'}`}>{e}</button>
+            ))}
+          </div>
+        </div>
+        <textarea value={data.learned} onChange={e => setData({...data, learned: e.target.value})} placeholder="What did you learn / accomplish?"
+          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 resize-none" rows={2} />
+        <div>
+          <label className="text-xs text-slate-400 block mb-2">Mood after session</label>
+          <div className="flex gap-2">
+            {[{v:'frustrated',e:'😤'},{v:'neutral',e:'😐'},{v:'focused',e:'🎯'},{v:'flow',e:'🌊'},{v:'satisfied',e:'😊'}].map(m => (
+              <button key={m.v} onClick={() => setData({...data, mood: m.v})}
+                className={`flex-1 py-2 rounded-lg text-xl transition-all ${data.mood === m.v ? 'bg-amber-500/20 scale-110' : 'opacity-40 hover:opacity-70'}`}>{m.e}</button>
+            ))}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <button onClick={onClose} className="flex-1 py-2.5 rounded-xl text-sm text-slate-400 hover:text-white bg-slate-800">Skip</button>
+          <button onClick={onSubmit}
+            className="flex-1 bg-gradient-to-r from-violet-500 to-purple-600 text-white font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2">
+            <Sparkles size={14} /> Log (+15 XP)
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

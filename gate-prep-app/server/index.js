@@ -979,6 +979,245 @@ app.get('/api/schedule', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// ═══════════════════════════════════════════════════
+// PSYCHOLOGY ENGINE ROUTES
+// ═══════════════════════════════════════════════════
+
+// --- XP System ---
+app.get('/api/xp/total', async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT COALESCE(SUM(xp_earned), 0) as total_xp FROM study_xp');
+    const totalXp = parseInt(rows[0]?.total_xp) || 0;
+    // Level calculation: each level needs more XP (quadratic growth)
+    let level = 1, xpForNext = 100, accumulated = 0;
+    while (accumulated + xpForNext <= totalXp) { accumulated += xpForNext; level++; xpForNext = level * 100; }
+    const xpInLevel = totalXp - accumulated;
+    const titles = ['Beginner', 'Student', 'Learner', 'Scholar', 'Aspirant', 'Dedicated', 'Focused', 'Expert', 'Master', 'Champion', 'Legend', 'Grandmaster'];
+    res.json({ total_xp: totalXp, level, xp_in_level: xpInLevel, xp_for_next: xpForNext, title: titles[Math.min(level - 1, titles.length - 1)] });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/xp/add', async (req, res) => {
+  const { xp_earned, source, notes } = req.body;
+  try {
+    await db.query('INSERT INTO study_xp (xp_earned, source, notes) VALUES (?, ?, ?)', [xp_earned, source, notes || '']);
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.get('/api/xp/today', async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT COALESCE(SUM(xp_earned), 0) as today_xp FROM study_xp WHERE date = CURRENT_DATE');
+    res.json({ today_xp: parseInt(rows[0]?.today_xp) || 0 });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// --- Daily Intentions ---
+app.get('/api/intentions/today', async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT * FROM daily_intentions WHERE date = CURRENT_DATE');
+    res.json(rows[0] || null);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/intentions', async (req, res) => {
+  const { intention_1, intention_2, intention_3 } = req.body;
+  try {
+    await db.query(
+      `INSERT INTO daily_intentions (date, intention_1, intention_2, intention_3)
+       VALUES (CURRENT_DATE, ?, ?, ?)
+       ON CONFLICT (date) DO UPDATE SET intention_1 = ?, intention_2 = ?, intention_3 = ?`,
+      [intention_1, intention_2, intention_3, intention_1, intention_2, intention_3]
+    );
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.put('/api/intentions/toggle', async (req, res) => {
+  const { field } = req.body; // 'completed_1', 'completed_2', 'completed_3'
+  if (!['completed_1', 'completed_2', 'completed_3'].includes(field)) return res.status(400).json({ error: 'Invalid field' });
+  try {
+    const [rows] = await db.query(`SELECT ${field} FROM daily_intentions WHERE date = CURRENT_DATE`);
+    if (rows.length === 0) return res.status(404).json({ error: 'No intentions set today' });
+    const newVal = !rows[0][field];
+    await db.query(`UPDATE daily_intentions SET ${field} = ? WHERE date = CURRENT_DATE`, [newVal]);
+    res.json({ success: true, value: newVal });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.put('/api/intentions/reflect', async (req, res) => {
+  const { evening_reflection, mood_rating } = req.body;
+  try {
+    await db.query('UPDATE daily_intentions SET evening_reflection = ?, mood_rating = ? WHERE date = CURRENT_DATE',
+      [evening_reflection, mood_rating]);
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// --- Focus Journal ---
+app.get('/api/journal', async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT * FROM focus_journal ORDER BY created_at DESC LIMIT 20');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/journal', async (req, res) => {
+  const { session_id, focus_rating, energy_level, what_learned, distractions, mood } = req.body;
+  try {
+    await db.query(
+      'INSERT INTO focus_journal (session_id, focus_rating, energy_level, what_learned, distractions, mood) VALUES (?, ?, ?, ?, ?, ?)',
+      [session_id, focus_rating, energy_level, what_learned, distractions, mood]
+    );
+    // Award XP for journaling
+    await db.query('INSERT INTO study_xp (xp_earned, source, notes) VALUES (?, ?, ?)', [15, 'journal', 'Focus journal entry']);
+    res.json({ success: true, xp_earned: 15 });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// --- Spaced Repetition Reviews ---
+app.get('/api/reviews/due', async (req, res) => {
+  try {
+    const today = new Date().toISOString().split('T')[0];
+    const [rows] = await db.query(`
+      SELECT * FROM spaced_reviews WHERE
+        (review_1_date <= ? AND review_1_done = FALSE) OR
+        (review_3_date <= ? AND review_3_done = FALSE) OR
+        (review_7_date <= ? AND review_7_done = FALSE) OR
+        (review_14_date <= ? AND review_14_done = FALSE) OR
+        (review_30_date <= ? AND review_30_done = FALSE)
+      ORDER BY completed_date ASC
+    `, [today, today, today, today, today]);
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/reviews/schedule', async (req, res) => {
+  const { topic_id, topic_name, exam_type } = req.body;
+  const today = new Date();
+  const addDays = (d, n) => { const r = new Date(d); r.setDate(r.getDate() + n); return r.toISOString().split('T')[0]; };
+  try {
+    await db.query(
+      `INSERT INTO spaced_reviews (topic_id, topic_name, exam_type, completed_date, review_1_date, review_3_date, review_7_date, review_14_date, review_30_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [topic_id, topic_name, exam_type || 'GATE', today.toISOString().split('T')[0],
+       addDays(today, 1), addDays(today, 3), addDays(today, 7), addDays(today, 14), addDays(today, 30)]
+    );
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.put('/api/reviews/complete', async (req, res) => {
+  const { id, review_level } = req.body; // review_level: '1', '3', '7', '14', '30'
+  const field = `review_${review_level}_done`;
+  if (!['review_1_done', 'review_3_done', 'review_7_done', 'review_14_done', 'review_30_done'].includes(field))
+    return res.status(400).json({ error: 'Invalid review level' });
+  try {
+    await db.query(`UPDATE spaced_reviews SET ${field} = TRUE WHERE id = ?`, [id]);
+    await db.query('INSERT INTO study_xp (xp_earned, source, notes) VALUES (?, ?, ?)', [25, 'review', `Spaced review completed`]);
+    res.json({ success: true, xp_earned: 25 });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// --- Achievements ---
+app.get('/api/achievements', async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT * FROM achievements ORDER BY xp_reward ASC');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/achievements/unlock', async (req, res) => {
+  const { code } = req.body;
+  try {
+    const [existing] = await db.query('SELECT * FROM achievements WHERE code = ? AND unlocked_at IS NULL', [code]);
+    if (existing.length === 0) return res.json({ already_unlocked: true });
+    await db.query('UPDATE achievements SET unlocked_at = NOW() WHERE code = ?', [code]);
+    const xp = existing[0].xp_reward;
+    await db.query('INSERT INTO study_xp (xp_earned, source, notes) VALUES (?, ?, ?)', [xp, 'achievement', existing[0].title]);
+    res.json({ success: true, achievement: existing[0], xp_earned: xp });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// --- Smart "What Now?" Engine ---
+app.get('/api/smart/whatnow', async (req, res) => {
+  try {
+    const now = new Date();
+    const hour = now.getHours();
+    const day = now.getDay(); // 0=Sun, 6=Sat
+    const isWeekend = day === 0 || day === 6;
+
+    let block = '', activity = '', tip = '', urgency = 'normal';
+
+    if (hour >= 5 && hour < 7) {
+      block = 'GATE DA — Peak Focus';
+      activity = 'New concept / theory / hard problems. Your brain is sharpest now.';
+      tip = 'No phone. No notifications. Pure deep work.';
+      urgency = 'high';
+    } else if (hour >= 7 && hour < 9) {
+      block = 'UPSC — Morning Reading';
+      activity = 'NCERT reading or PYQ practice. Your brain is still fresh for reading.';
+      tip = 'One subject at a time. Make short notes.';
+    } else if (hour >= 9 && hour < 10) {
+      block = 'Break — Recovery';
+      activity = 'Breakfast, walk, morning routine.';
+      tip = 'This break is non-negotiable. Reset your brain.';
+      urgency = 'low';
+    } else if (hour >= 10 && hour < 13) {
+      block = 'Internship';
+      activity = 'Focus on internship tasks. No study multitasking.';
+      tip = 'Clean separation. Do your job well.';
+    } else if (hour >= 13 && hour < 15) {
+      block = 'Rest — Recharge';
+      activity = 'Lunch + short power nap (20-30 min).';
+      tip = 'Napping boosts afternoon retention by 20%. This is science, not laziness.';
+      urgency = 'low';
+    } else if (hour >= 15 && hour < 17) {
+      block = 'GATE DA — Practice';
+      activity = 'Practice problems + PYQs on what you studied this morning.';
+      tip = 'Lower cognitive load — you already know this. Just practice.';
+    } else if (hour >= 17 && hour < 18) {
+      block = 'UPSC — Current Affairs';
+      activity = 'The Hindu (30 min) + make notes (30 min).';
+      tip = 'Link every news item to a syllabus topic. This is free UPSC prep.';
+    } else if (hour >= 18) {
+      block = 'Free Time — Recovery';
+      activity = 'Walk, entertainment, family, rest. This is your time.';
+      tip = 'Protect this. A well-rested brain at 5 AM is worth more than two exhausted hours now.';
+      urgency = 'rest';
+    } else {
+      block = 'Pre-Dawn';
+      activity = 'Sleep or get ready. Your study window opens at 5 AM.';
+      tip = 'Sleep is not wasted time. It consolidates everything you learned yesterday.';
+      urgency = 'rest';
+    }
+
+    // Weekend overrides
+    if (isWeekend && hour >= 5 && hour < 12) {
+      if (day === 6) {
+        block = 'Saturday — GATE Deep Dive';
+        activity = hour < 9 ? '2 full topics in revision mode' : 'GATE mock or topic test';
+        tip = 'Weekend = extended sessions. Go deeper than weekdays.';
+      } else {
+        block = 'Sunday — UPSC + Review';
+        activity = hour < 9 ? '2 UPSC subjects or full PYQ session' : 'Weekly review — what slipped? Adjust plan.';
+        tip = 'Every Sunday: (1) Did I complete this week\'s plan? (2) What slipped? (3) What adjustment?';
+      }
+    }
+
+    // Get due reviews
+    const today = now.toISOString().split('T')[0];
+    const [dueReviews] = await db.query(`
+      SELECT COUNT(*) as count FROM spaced_reviews WHERE
+        (review_1_date <= $1 AND review_1_done = FALSE) OR
+        (review_3_date <= $1 AND review_3_done = FALSE) OR
+        (review_7_date <= $1 AND review_7_done = FALSE)
+    `, [today]);
+
+    res.json({ block, activity, tip, urgency, hour, is_weekend: isWeekend, due_reviews: parseInt(dueReviews[0]?.count) || 0 });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // --- System Routes ---
 app.post('/api/shutdown', async (req, res) => {
   res.json({ success: true });
