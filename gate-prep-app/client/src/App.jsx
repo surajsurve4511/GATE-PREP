@@ -24,6 +24,30 @@ import Tools from './components/Tools';
 import AIModal from './components/AIModal';
 import StudyPlanner from './components/StudyPlanner';
 import UPSCSyllabus from './components/UPSCSyllabus';
+import MindCoach from './components/MindCoach';
+
+// ─── Error Boundary ─────────────────────────
+class ErrorBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { hasError: false, error: null }; }
+  static getDerivedStateFromError(error) { return { hasError: true, error }; }
+  componentDidCatch(error, info) { console.error('ErrorBoundary caught:', error, info); }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-slate-950 flex items-center justify-center p-8">
+          <div className="bg-slate-900 border border-red-500/30 rounded-xl p-8 max-w-lg text-center">
+            <div className="text-4xl mb-4">⚠️</div>
+            <h2 className="text-xl font-bold text-white mb-2">Something went wrong</h2>
+            <p className="text-slate-400 text-sm mb-4">{this.state.error?.message}</p>
+            <button onClick={() => { this.setState({ hasError: false }); window.location.reload(); }}
+              className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">Reload App</button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // Simple Toast Component
 const Toast = ({ message, type, onClose }) => (
@@ -72,7 +96,12 @@ const callGemini = async (prompt, systemInstruction = "") => {
   } catch (error) { console.error("AI Error:", error); throw error; }
 };
 
-const playBeep = () => {
+// Request notification permission on load
+if ('Notification' in window && Notification.permission === 'default') {
+  Notification.requestPermission();
+}
+
+const playBeep = (label = '') => {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     const oscillator = ctx.createOscillator();
@@ -86,6 +115,14 @@ const playBeep = () => {
     setTimeout(() => { gain.gain.value = 0.3; }, 700);
     setTimeout(() => { gain.gain.value = 0; oscillator.stop(); ctx.close(); }, 900);
   } catch (e) { /* Audio not supported */ }
+  // Browser notification
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification('⏱️ GATE Nexus Timer', {
+      body: label ? `"${label}" session complete!` : 'Timer complete! Time for a break.',
+      icon: '/physics.png',
+      tag: 'gate-timer',
+    });
+  }
 };
 
 function App() {
@@ -95,6 +132,7 @@ function App() {
   const [notes, setNotes] = useState('');
   const [library, setLibrary] = useState({ pyqs: {}, topicPyqs: {}, books: [] });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showShutdownModal, setShowShutdownModal] = useState(false);
 
   // AI State
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -204,7 +242,7 @@ function App() {
   }, [timers.focus.isActive, timers.short.isActive, timers.long.isActive, timers.stopwatch.isActive]);
 
   const handleTimerCompletion = useCallback((mode) => {
-    playBeep();
+    playBeep(sessionLabel);
     const duration = customDurations[mode] * 60;
     const noteText = sessionLabel ? `${sessionLabel} (Completed)` : "Timer Completed";
     saveSession(duration, mode, sessionLabel, noteText);
@@ -233,13 +271,32 @@ function App() {
     fetch('/api/sessions', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ duration, mode: mode === 'stopwatch' ? 'focus' : mode, notes: sessionNotes, session_label: label })
-    }).then(res => { if (!res.ok) throw new Error('Failed'); showToast("Session saved!"); setLastUpdated(Date.now()); })
-      .catch(err => { console.error(err); showToast("Failed to save session", "error"); });
+    }).then(res => {
+      if (!res.ok) return res.json().then(d => { throw new Error(d.error || 'Failed'); });
+      setToast({ message: "Session saved!", type: 'success' });
+      setTimeout(() => setToast(null), 3000);
+      setLastUpdated(Date.now());
+    }).catch(err => {
+      console.error("Session save error:", err);
+      setToast({ message: `Failed to save session: ${err.message}`, type: 'error' });
+      setTimeout(() => setToast(null), 4000);
+    });
   }, []);
 
   const toggleTopic = async (topicId) => {
+    const wasChecked = checkedTopics[topicId];
     setCheckedTopics(prev => ({ ...prev, [topicId]: !prev[topicId] }));
-    try { await fetch('/api/syllabus/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic_id: topicId }) }); }
+    try {
+      await fetch('/api/syllabus/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic_id: topicId }) });
+      // Auto-schedule spaced review when completing a topic (not when unchecking)
+      if (!wasChecked) {
+        const topicName = topicId.split('-').slice(1).join('-');
+        fetch('/api/reviews/schedule', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ topic_id: topicId, topic_name: topicName, exam_type: 'GATE' })
+        }).then(() => refreshReviews()).catch(() => {});
+      }
+    }
     catch (err) { console.error(err); }
   };
 
@@ -285,13 +342,12 @@ function App() {
   };
 
   const handleShutdown = async () => {
-    if (confirm("Are you sure you want to close the application?")) {
-      try {
-        await fetch('/api/shutdown', { method: 'POST' });
-        document.body.innerHTML = `<div style="height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#020617;color:#94a3b8;font-family:sans-serif;"><h1 style="color:#e2e8f0;margin-bottom:1rem;">Application Closed</h1><p>You can safely close this window.</p></div>`;
-        window.close();
-      } catch (e) { console.error(e); }
-    }
+    try {
+      await fetch('/api/shutdown', { method: 'POST' });
+      // Replace entire page with closing screen, then close window
+      document.body.innerHTML = `<div style="height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#020617;color:#94a3b8;font-family:sans-serif;gap:12px;"><div style="font-size:48px;">👋</div><h1 style="color:#e2e8f0;margin:0;font-size:24px;">See you soon!</h1><p style="color:#64748b;margin:0;">GATE Nexus has been shut down.</p></div>`;
+      setTimeout(() => window.close(), 500);
+    } catch (e) { console.error(e); }
   };
 
   const NavItem = ({ id, icon: Icon, label, color }) => (
@@ -311,6 +367,29 @@ function App() {
     <div className="min-h-screen bg-slate-950 text-slate-200 flex font-sans">
       <AIModal aiModalOpen={aiModalOpen} setAiModalOpen={setAiModalOpen} aiLoading={aiLoading} aiContent={aiContent} />
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+
+      {/* Shutdown Confirmation Modal */}
+      {showShutdownModal && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[100] animate-in fade-in duration-200">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-8 max-w-sm w-full mx-4 shadow-2xl text-center">
+            <div className="w-16 h-16 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto mb-5">
+              <Power size={28} className="text-red-400" />
+            </div>
+            <h2 className="text-xl font-bold text-white mb-2">Shutdown GATE Nexus?</h2>
+            <p className="text-sm text-slate-400 mb-6">This will stop all servers and close the application. Your progress is already saved.</p>
+            <div className="flex gap-3">
+              <button onClick={() => setShowShutdownModal(false)}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 transition-colors font-medium text-sm">
+                Cancel
+              </button>
+              <button onClick={handleShutdown}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-red-500 text-white hover:bg-red-600 transition-colors font-medium text-sm">
+                Shutdown
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Sidebar */}
       <aside className="w-64 border-r border-slate-800 bg-slate-950 hidden md:flex flex-col p-4 fixed h-full z-10">
@@ -342,6 +421,9 @@ function App() {
 
           <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">Tools</div>
           <NavItem id="tools" icon={Clock} label="Timer" color="text-pink-400" />
+
+          <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">Psychology</div>
+          <NavItem id="mindcoach" icon={BrainCircuit} label="Mind Coach" color="text-violet-400" />
         </nav>
 
         <div className="px-4 py-4 border-t border-slate-800 space-y-3">
@@ -370,21 +452,41 @@ function App() {
               <div className="text-xs text-slate-500">GATE + UPSC 2027</div>
             </div>
           </div>
-          <button onClick={handleShutdown} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors text-sm font-medium">
+          <a href="/api/export" download className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors text-sm font-medium">
+            📦 <span>Export Data</span>
+          </a>
+          <button onClick={() => setShowShutdownModal(true)} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors text-sm font-medium">
             <Power size={16} /><span>Shutdown App</span>
           </button>
         </div>
       </aside>
 
       {/* Mobile Header */}
-      <div className="md:hidden fixed top-0 w-full bg-slate-950 border-b border-slate-800 z-20 p-4 flex items-center justify-between">
+      <div className="md:hidden fixed top-0 w-full bg-slate-950 border-b border-slate-800 z-20 px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <img src="/physics.png" alt="GATE Nexus logo" className="w-6 h-6 rounded object-cover" />
           <span className="font-bold text-white">GATE Nexus</span>
         </div>
-        <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="text-slate-400">
-          {mobileMenuOpen ? <X /> : <Menu />}
-        </button>
+        <div className="flex items-center gap-2">
+          {/* Mobile XP + Streak badges */}
+          <div className="flex items-center gap-1 px-2 py-1 bg-amber-500/10 rounded-full">
+            <span className="text-[10px] font-bold text-amber-400">Lv.{xpData.level}</span>
+          </div>
+          {studyStreak > 0 && (
+            <div className="flex items-center gap-1 px-2 py-1 bg-orange-500/10 rounded-full">
+              <span className="text-[10px]">🔥</span>
+              <span className="text-[10px] font-bold text-orange-400">{studyStreak}</span>
+            </div>
+          )}
+          {dueReviews.length > 0 && (
+            <div className="flex items-center gap-1 px-2 py-1 bg-red-500/10 rounded-full">
+              <span className="text-[10px] font-bold text-red-400">🔄{dueReviews.length}</span>
+            </div>
+          )}
+          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="text-slate-400 ml-1">
+            {mobileMenuOpen ? <X /> : <Menu />}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Menu */}
@@ -398,6 +500,7 @@ function App() {
             <NavItem id="planner" icon={CalendarDays} label="Study Planner" color="text-cyan-400" />
             <NavItem id="library" icon={LibraryIcon} label="Library & PYQs" color="text-amber-400" />
             <NavItem id="tools" icon={Clock} label="Timer" color="text-pink-400" />
+            <NavItem id="mindcoach" icon={BrainCircuit} label="Mind Coach" color="text-violet-400" />
           </nav>
         </div>
       )}
@@ -445,10 +548,27 @@ function App() {
               setDailyGoalMinutes={setDailyGoalMinutes} studyStreak={studyStreak}
               refreshXp={refreshXp} xpData={xpData} todayXp={todayXp} />
           )}
+          {activeTab === 'mindcoach' && (
+            <MindCoach xpData={xpData} todayXp={todayXp} intentions={intentions} setIntentions={setIntentions}
+              whatNow={whatNow} dueReviews={dueReviews} setDueReviews={setDueReviews} achievements={achievements}
+              refreshXp={refreshXp} refreshIntentions={refreshIntentions} refreshReviews={refreshReviews}
+              onStart5Min={(mins) => {
+                setCustomDurations(prev => ({ ...prev, focus: mins }));
+                setTimers(prev => ({ ...prev, focus: { timeLeft: mins * 60, isActive: true } }));
+                setVisibleMode('focus'); setSessionLabel('Just 5 Minutes'); setActiveTab('tools');
+              }} />
+          )}
         </div>
       </main>
     </div>
   );
 }
 
-export default App;
+// Wrap App with ErrorBoundary
+const WrappedApp = () => (
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>
+);
+
+export default WrappedApp;

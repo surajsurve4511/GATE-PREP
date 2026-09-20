@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sparkles, X, Loader2 } from 'lucide-react';
+import Markdown from 'react-markdown';
 
 const AIModal = ({ aiModalOpen, setAiModalOpen, aiLoading, aiContent }) => {
   if (!aiModalOpen) return null;
@@ -11,11 +12,11 @@ const AIModal = ({ aiModalOpen, setAiModalOpen, aiLoading, aiContent }) => {
             <Sparkles size={20} />
             <span>GATE AI Tutor</span>
           </div>
-          <button onClick={() => setAiModalOpen(false)} className="text-slate-400 hover:text-white">
+          <button onClick={() => setAiModalOpen(false)} className="text-slate-400 hover:text-white transition-colors">
             <X size={20} />
           </button>
         </div>
-        <div className="p-6 overflow-y-auto text-slate-300 leading-relaxed whitespace-pre-wrap font-medium">
+        <div className="p-6 overflow-y-auto text-slate-300 leading-relaxed">
           {aiLoading ? (
             <div className="flex flex-col items-center justify-center py-12 gap-3">
               <Loader2 size={32} className="animate-spin text-indigo-500" />
@@ -24,8 +25,17 @@ const AIModal = ({ aiModalOpen, setAiModalOpen, aiLoading, aiContent }) => {
           ) : (
             <>
               <h3 className="text-xl font-bold text-white mb-4">{aiContent.title}</h3>
-              <div className="prose prose-invert max-w-none">
-                {aiContent.body}
+              <div className="prose prose-invert prose-sm max-w-none
+                prose-headings:text-white prose-headings:font-semibold
+                prose-p:text-slate-300 prose-p:leading-relaxed
+                prose-strong:text-white prose-strong:font-semibold
+                prose-code:text-indigo-300 prose-code:bg-slate-800 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-sm
+                prose-pre:bg-slate-950 prose-pre:border prose-pre:border-slate-800 prose-pre:rounded-lg
+                prose-li:text-slate-300 prose-li:marker:text-slate-500
+                prose-a:text-indigo-400 prose-a:no-underline hover:prose-a:underline
+                prose-blockquote:border-indigo-500 prose-blockquote:text-slate-400
+                prose-hr:border-slate-800">
+                <Markdown>{aiContent.body || ''}</Markdown>
               </div>
             </>
           )}

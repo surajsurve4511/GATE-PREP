@@ -102,6 +102,9 @@ const Tools = ({
 }) => {
   const [analysis, setAnalysis] = useState({ daily: 0, weekly: 0, monthly: 0, total: 0 });
   const [history, setHistory] = useState([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyTotalPages, setHistoryTotalPages] = useState(1);
   const [chartData, setChartData] = useState([]);
   const [chartView, setChartView] = useState('daily');
   const [showManualEntry, setShowManualEntry] = useState(false);
@@ -178,15 +181,19 @@ const Tools = ({
     }
   };
 
-  const fetchHistory = async () => {
+  const fetchHistory = async (page = 1, append = false) => {
     try {
-      const res = await fetch('/api/sessions/history');
+      const res = await fetch(`/api/sessions/history?page=${page}`);
       if (!res.ok) throw new Error('Failed to fetch history');
       const data = await res.json();
-      setHistory(Array.isArray(data) ? data : []);
+      const sessions = Array.isArray(data.sessions) ? data.sessions : (Array.isArray(data) ? data : []);
+      setHistory(prev => append ? [...prev, ...sessions] : sessions);
+      setHistoryPage(data.page || page);
+      setHistoryTotal(data.total || sessions.length);
+      setHistoryTotalPages(data.totalPages || 1);
     } catch (err) {
       console.error("History fetch error:", err);
-      setHistory([]);
+      if (!append) setHistory([]);
     }
   };
 
@@ -563,7 +570,9 @@ const Tools = ({
                     tickFormatter={(value) => `${Math.abs(value)}m`}
                   />
                   <Tooltip
-                    contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', color: '#f1f5f9' }}
+                    contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', borderRadius: '8px' }}
+                    labelStyle={{ color: '#e2e8f0', fontWeight: 600, marginBottom: '4px' }}
+                    itemStyle={{ color: '#94a3b8' }}
                     cursor={{ fill: '#1e293b' }}
                     formatter={(value) => [
                       `${Math.abs(value)} mins`,
@@ -704,6 +713,14 @@ const Tools = ({
                 </tbody>
               </table>
             </div>
+            {historyPage < historyTotalPages && (
+              <button
+                onClick={() => fetchHistory(historyPage + 1, true)}
+                className="w-full mt-3 py-2 text-xs text-slate-400 hover:text-white bg-slate-800/50 hover:bg-slate-800 rounded-lg transition-colors"
+              >
+                Load More ({historyTotal - history.length} remaining)
+              </button>
+            )}
           </Card>
         </>
       )}

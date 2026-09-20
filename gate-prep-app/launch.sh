@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==========================================================
-#        GATE NEXUS - Ubuntu Launcher
+#        GATE NEXUS - Ubuntu Native App Launcher
 # ==========================================================
 
 set -u
@@ -17,9 +17,6 @@ exec >> "$LOG_FILE" 2>&1
 echo ""
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] ===== Launcher start ====="
 echo "PWD: $(pwd)"
-echo "USER: ${USER:-unknown}"
-echo "DISPLAY: ${DISPLAY:-unset}"
-echo "PATH(before): ${PATH:-unset}"
 
 export PATH="/usr/local/bin:/usr/bin:/bin:${PATH:-}"
 
@@ -41,97 +38,97 @@ resolve_bin() {
 
 NODE_BIN="$(resolve_bin node /usr/bin/node /usr/local/bin/node 2>/dev/null || true)"
 NPM_BIN="$(resolve_bin npm /usr/bin/npm /usr/local/bin/npm 2>/dev/null || true)"
-
-echo "PATH(after): $PATH"
-echo "NODE_BIN: ${NODE_BIN:-not-found}"
-echo "NPM_BIN: ${NPM_BIN:-not-found}"
+PYTHON_BIN="$(resolve_bin python3 /usr/bin/python3 2>/dev/null || true)"
 
 if [ -z "$NODE_BIN" ] || [ -z "$NPM_BIN" ]; then
-    echo "[ERROR] node/npm not found for desktop launcher environment."
-    echo "        Install system nodejs/npm or expose them in PATH."
+    echo "[ERROR] node/npm not found."
+    notify-send -i dialog-error "GATE Nexus" "Node.js/npm not found. Run setup.sh first." 2>/dev/null || true
     exit 1
 fi
 
-echo "=================================================="
-echo "         STARTING GATE NEXUS"
-echo "=================================================="
-echo ""
+if [ -z "$PYTHON_BIN" ]; then
+    echo "[ERROR] python3 not found."
+    notify-send -i dialog-error "GATE Nexus" "Python3 not found." 2>/dev/null || true
+    exit 1
+fi
 
 # Check dependencies
 if [ ! -d "$SCRIPT_DIR/node_modules" ] || [ ! -d "$SCRIPT_DIR/client/node_modules" ] || [ ! -d "$SCRIPT_DIR/server/node_modules" ]; then
     echo "[ERROR] Dependencies not found!"
-    echo "Please run './setup.sh' first to install requirements."
+    notify-send -i dialog-error "GATE Nexus" "Dependencies missing. Run ./setup.sh first." 2>/dev/null || true
     exit 1
 fi
 
-open_url() {
-    local url="$1"
-    if command -v xdg-open >/dev/null 2>&1; then
-        if xdg-open "$url" >/dev/null 2>&1; then
-            echo "[INFO] Opened URL via xdg-open"
-            return 0
-        fi
-    elif command -v gio >/dev/null 2>&1; then
-        if gio open "$url" >/dev/null 2>&1; then
-            echo "[INFO] Opened URL via gio"
-            return 0
+echo "=================================================="
+echo "         STARTING GATE NEXUS (Native)"
+echo "=================================================="
+
+# ---- 1. Check PostgreSQL ----
+echo "1. Checking PostgreSQL..."
+if command -v pg_isready &>/dev/null; then
+    if ! pg_isready -h localhost -p 5432 >/dev/null 2>&1; then
+        echo "[INFO] PostgreSQL not ready, attempting to start..."
+        sudo systemctl start postgresql 2>/dev/null || true
+        sleep 2
+        if ! pg_isready -h localhost -p 5432 >/dev/null 2>&1; then
+            echo "[WARN] PostgreSQL still not ready."
+            notify-send -i dialog-warning "GATE Nexus" "PostgreSQL is not running. Start it with: sudo systemctl start postgresql" 2>/dev/null || true
         fi
     fi
+fi
 
-    if command -v google-chrome >/dev/null 2>&1; then
-        google-chrome "$url" >/dev/null 2>&1 &
-        echo "[INFO] Opened URL via google-chrome"
-        return 0
-    elif command -v chromium-browser >/dev/null 2>&1; then
-        chromium-browser "$url" >/dev/null 2>&1 &
-        echo "[INFO] Opened URL via chromium-browser"
-        return 0
-    elif command -v firefox >/dev/null 2>&1; then
-        firefox "$url" >/dev/null 2>&1 &
-        echo "[INFO] Opened URL via firefox"
-        return 0
-    fi
-
-    echo "[ERROR] No browser opener worked for URL: $url"
-    return 1
-}
-
-# If app is already running, just open browser and exit
+# ---- 2. If app already running, just open native window ----
 if command -v ss >/dev/null 2>&1 && ss -ltn | grep -q ':5173 '; then
-    echo "[INFO] App already running on port 5173. Opening browser only."
-    open_url "http://localhost:5173" || echo "[WARN] Could not auto-open browser."
+    echo "[INFO] App already running on port 5173. Opening native window."
+    "$PYTHON_BIN" "$SCRIPT_DIR/gate-nexus-app.py" &
+    wait $!
     exit 0
 fi
 
-# Check PostgreSQL availability (no sudo prompt in app-grid launch)
-echo "1. Checking PostgreSQL service..."
-if command -v pg_isready &>/dev/null; then
-    if ! pg_isready -h localhost -p 5432 >/dev/null 2>&1; then
-        echo "[WARN] PostgreSQL is not ready."
-        echo "       Start it once with: sudo systemctl start postgresql"
-    fi
-fi
+# ---- 3. Show splash notification ----
+notify-send -i "$SCRIPT_DIR/physics.png" "GATE Nexus" "Starting application..." 2>/dev/null || true
 
-# Start the app (server + client via concurrently)
+# ---- 4. Start servers (Express + Vite via concurrently) ----
 echo "2. Starting Server and Client..."
 "$NPM_BIN" start &
 APP_PID=$!
 
-# Wait for Vite + Express to boot
-echo "3. Waiting for services to initialize (8 seconds)..."
-sleep 8
+# ---- 5. Wait for Vite to be ready (health check instead of blind sleep) ----
+echo "3. Waiting for Vite dev server..."
+MAX_WAIT=30
+WAITED=0
+while [ $WAITED -lt $MAX_WAIT ]; do
+    if curl -s -o /dev/null -w "%{http_code}" http://localhost:5173 2>/dev/null | grep -q "200"; then
+        echo "[INFO] Vite is ready after ${WAITED}s"
+        break
+    fi
+    sleep 1
+    WAITED=$((WAITED + 1))
+done
 
-# Open browser
-echo "4. Opening app in browser..."
-open_url "http://localhost:5173" || echo "[WARN] Could not auto-open browser."
+if [ $WAITED -ge $MAX_WAIT ]; then
+    echo "[WARN] Vite didn't respond in ${MAX_WAIT}s, opening anyway..."
+fi
+
+# ---- 6. Open native GTK window ----
+echo "4. Opening native application window..."
+"$PYTHON_BIN" "$SCRIPT_DIR/gate-nexus-app.py" &
+WINDOW_PID=$!
+
+notify-send -i "$SCRIPT_DIR/physics.png" "GATE Nexus" "Application is ready!" 2>/dev/null || true
 
 echo ""
-echo "App is running at http://localhost:5173"
-echo "Press Ctrl+C to stop the app."
+echo "App is running natively."
+echo "Close the window to stop."
 echo ""
 
-# Wait for server process to end
-wait $APP_PID
+# Wait for native window to close
+wait $WINDOW_PID 2>/dev/null
+
+# When window closes, kill the servers
+echo "[INFO] Native window closed. Shutting down servers..."
+kill $APP_PID 2>/dev/null
+wait $APP_PID 2>/dev/null
 
 EXIT_CODE=$?
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Launcher exit code: $EXIT_CODE"

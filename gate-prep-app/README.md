@@ -1,60 +1,75 @@
-# GATE Prep App (CS & DA)
+# GATE Nexus — AI Study Suite
 
-A full-stack application for GATE Computer Science and Data Science preparation tracking, resource management, and AI tutoring.
+A full-stack study and preparation app for GATE (CS & DA) and UPSC, built for Ubuntu Linux.
+
+## Tech Stack
+
+- **Frontend:** React 18 + Vite, Tailwind CSS
+- **Backend:** Express.js (Node.js)
+- **Database:** PostgreSQL
+- **AI:** Google Gemini API (optional, for AI Tutor)
 
 ## Prerequisites
 
-1.  **Node.js** installed.
-2.  **MySQL** installed and running.
-3.  **Gemini API Key** (optional, for AI Tutor).
+- **Ubuntu** (22.04 LTS or later recommended)
+- **Node.js** (LTS) — installed automatically by setup if missing
+- **PostgreSQL** — installed automatically by setup if missing
 
-## Setup Instructions
+## Quick Start
 
-### 1. Database Setup
+```bash
+# 1. Make scripts executable (first time only)
+chmod +x setup.sh launch.sh
 
-1.  Open your MySQL client (e.g., DBeaver).
-2.  Connect to your local MySQL server (`jdbc:mysql://localhost:3306/`).
-3.  Run the script located at `database/schema.sql`. This will create the `gate` database and populate it with initial syllabus data.
+# 2. Run the automated setup
+./setup.sh
 
-### 2. Backend (Server) Setup
+# 3. Launch the app
+./launch.sh
+```
 
-1.  Open a terminal and navigate to the server folder:
-    ```bash
-    cd server
-    ```
-2.  Install dependencies:
-    ```bash
-    npm install
-    ```
-3.  Configure environment variables:
-    *   Open `.env` file.
-    *   If you have a Gemini API Key, add it to `GEMINI_API_KEY`.
-    *   Ensure DB credentials match your setup (default is user: root, no password).
-4.  Start the server:
-    ```bash
-    npm run dev
-    ```
-    The server will run on `http://localhost:5000`.
+The app will be available at **http://localhost:5173**
 
-### 3. Frontend (Client) Setup
-
-1.  Open a new terminal and navigate to the client folder:
-    ```bash
-    cd client
-    ```
-2.  Install dependencies:
-    ```bash
-    npm install
-    ```
-3.  Start the application:
-    ```bash
-    npm run dev
-    ```
-4.  Open the link shown (usually `http://localhost:5173`) in your browser.
+The API server runs on **http://localhost:5000**
 
 ## Features
 
-*   **Dashboard**: Track your overall progress and study stats.
-*   **Syllabus**: Interactive syllabus for GATE CS and GATE DA. Mark topics as completed.
-*   **Resources**: Add and manage links to your local files (Books, PYQs) or web links.
-*   **AI Tutor**: Chat with an AI assistant for doubt solving.
+- 📊 **Dashboard** — Track overall progress, study streaks, and statistics
+- 📅 **Study Planner** — Plan and schedule your daily study sessions
+- ⏱️ **Timer** — Pomodoro-style focus timer with session tracking
+- ⭐ **XP System** — Earn experience points for completing study goals
+- 🔁 **Spaced Repetition** — Smart review scheduling for better retention
+- 📚 **GATE Syllabus Tracker** — Interactive syllabus for CS and DA streams
+- 📋 **UPSC Syllabus Tracker** — Track UPSC preparation progress
+- 🤖 **AI Tutor** — Chat with Gemini-powered AI for doubt solving
+- 📁 **Resources** — Manage links to books, PYQs, and web resources
+
+## Project Structure
+
+```
+gate-prep-app/
+├── client/          # React + Vite frontend
+├── server/          # Express.js backend API
+├── api/             # Vercel serverless functions
+├── setup.sh         # Automated Ubuntu setup script
+├── launch.sh        # App launcher script
+└── package.json     # Root package (concurrently)
+```
+
+## Environment Variables
+
+After running `setup.sh`, the file `server/.env` will be created with:
+
+| Variable         | Default     | Description                  |
+|------------------|-------------|------------------------------|
+| `DB_HOST`        | `localhost` | PostgreSQL host              |
+| `DB_USER`        | `postgres`  | PostgreSQL user              |
+| `DB_PASSWORD`    | *(prompted)*| PostgreSQL password          |
+| `DB_NAME`        | `gate`      | Database name                |
+| `DB_PORT`        | `5432`      | PostgreSQL port              |
+| `PORT`           | `5000`      | Express server port          |
+| `GEMINI_API_KEY` | *(empty)*   | Google Gemini API key (optional) |
+
+## License
+
+Private — All rights reserved.

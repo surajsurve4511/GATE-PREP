@@ -4,6 +4,7 @@ import {
   CheckSquare, Square, Flame, GraduationCap, CalendarDays, Heart,
   CheckCircle2, Circle, Timer, RotateCcw, Trophy, Sparkles
 } from 'lucide-react';
+import StudyHeatmap from './StudyHeatmap';
 
 const ProgressBar = ({ value, max, color = "bg-blue-500" }) => (
   <div className="w-full bg-slate-800 rounded-full h-2.5 mb-1 overflow-hidden">
@@ -82,12 +83,18 @@ const Dashboard = ({
   const hour = new Date().getHours();
   const greeting = hour < 12 ? '🌅 Good morning, Suraj.' : hour < 17 ? '☀️ Good afternoon.' : '🌙 Good evening, Suraj.';
 
-  // Phase detection
+  // Phase detection — college months are May (4) and December (11)
   const month = new Date().getMonth();
-  const currentPhase = month >= 3 && month <= 4 ? 'Phase 1: Foundation' : month >= 5 && month <= 8 ? 'Phase 2: Core Build' : month >= 9 && month <= 10 ? 'Phase 3: Advanced' : month === 11 ? 'Phase 4: Exams' : month === 0 ? 'Phase 5: Mock Blitz' : 'Phase 6: Final Prep';
+  const isCollegeMonth = month === 4 || month === 11;
+  const currentPhase = month === 4 ? '🎓 College Exams — Full Pause' : month === 3 ? 'Phase 1: Foundation' : month >= 5 && month <= 8 ? 'Phase 2: Core Build' : month >= 9 && month <= 10 ? 'Phase 3: Advanced' : month === 11 ? '🎓 College Exams — Full Pause' : month === 0 ? 'Phase 5: Mock Blitz' : 'Phase 6: Final Prep';
 
-  // Smart nudge
-  const nudges = hour < 12
+  // Smart nudge — college-month aware
+  const nudges = isCollegeMonth
+    ? ["🎓 No guilt. One good exam month > two mediocre study months.",
+       "📰 Keep 30-min The Hindu daily. Do not break this habit — even now.",
+       "⏳ The plan has buffer built in. 32 productive weeks is more than enough.",
+       "💤 Focus on college exams. GATE & UPSC will be here when you return."]
+    : hour < 12
     ? ["🧠 Your prefrontal cortex peaks in the first 2 hours after waking. Use it for GATE's hardest topics.",
        "📌 Today's compound interest: 1 hour now = 365 hours of expertise by next year."]
     : hour < 18
@@ -234,6 +241,9 @@ const Dashboard = ({
           </div>
         ))}
       </div>
+
+      {/* ─── Study Heatmap ─────────────────────── */}
+      <StudyHeatmap />
 
       {/* ─── Daily Intentions + Spaced Reviews ── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

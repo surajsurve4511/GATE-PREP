@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Build output
+client/dist/
+
+# Environment
+server/.env
+.env
+
+# OS files
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Logs
+*.log
+npm-debug.log*
+
+# IDE
+.vscode/
+.idea/
+
+# Cache
+.cache/
+
+# Database backups (sensitive)
+server/db_migration_backups/

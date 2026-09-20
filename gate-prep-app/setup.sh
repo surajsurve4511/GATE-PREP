@@ -14,12 +14,12 @@ YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
 echo "=================================================="
-echo "      GATE PREP APP - AUTOMATED UBUNTU SETUP"
+echo "      GATE NEXUS - AUTOMATED UBUNTU SETUP"
 echo "=================================================="
 echo ""
 
 # ---- 1. Check Node.js ----
-echo "[1/5] Checking Node.js installation..."
+echo "[1/6] Checking Node.js installation..."
 if ! command -v node &>/dev/null; then
     echo -e "${YELLOW}Node.js not found. Installing Node.js LTS...${NC}"
     curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
@@ -30,7 +30,7 @@ fi
 echo ""
 
 # ---- 2. Check / Install PostgreSQL ----
-echo "[2/5] Checking PostgreSQL installation..."
+echo "[2/6] Checking PostgreSQL installation..."
 if ! command -v psql &>/dev/null; then
     echo -e "${YELLOW}PostgreSQL not found. Installing PostgreSQL Server...${NC}"
     sudo apt-get update -y
@@ -48,8 +48,28 @@ else
 fi
 echo ""
 
-# ---- 3. Configure .env ----
-echo "[3/5] Configuring Database Settings..."
+# ---- 3. Check / Install GTK + WebKit2 (Native App Window) ----
+echo "[3/6] Checking native app dependencies..."
+PKGS_NEEDED=""
+if ! python3 -c "import gi; gi.require_version('Gtk','3.0')" 2>/dev/null; then
+    PKGS_NEEDED="$PKGS_NEEDED python3-gi"
+fi
+if ! python3 -c "import gi; gi.require_version('WebKit2','4.1')" 2>/dev/null && \
+   ! python3 -c "import gi; gi.require_version('WebKit2','4.0')" 2>/dev/null; then
+    PKGS_NEEDED="$PKGS_NEEDED gir1.2-webkit2-4.1"
+fi
+if [ -n "$PKGS_NEEDED" ]; then
+    echo -e "${YELLOW}Installing native app dependencies:$PKGS_NEEDED${NC}"
+    sudo apt-get update -y
+    sudo apt-get install -y $PKGS_NEEDED
+    echo -e "${GREEN}Native app dependencies installed.${NC}"
+else
+    echo -e "${GREEN}GTK + WebKit2 already available.${NC}"
+fi
+echo ""
+
+# ---- 4. Configure .env ----
+echo "[4/6] Configuring Database Settings..."
 ENV_FILE="$SCRIPT_DIR/server/.env"
 
 if [ -f "$ENV_FILE" ]; then
@@ -72,12 +92,11 @@ EOF
     echo -e "${YELLOW}NOTE: If you have a Gemini API Key, add it to server/.env manually.${NC}"
 fi
 
-# Normalize Windows CRLF line endings if file came from Windows
-sed -i 's/\r$//' "$ENV_FILE"
+
 echo ""
 
 # ---- 4. Install Dependencies ----
-echo "[4/5] Installing Project Dependencies..."
+echo "[5/6] Installing Project Dependencies..."
 echo "Installing root dependencies..."
 npm install
 
@@ -92,7 +111,7 @@ echo -e "${GREEN}All dependencies installed.${NC}"
 echo ""
 
 # ---- 5. Create Database ----
-echo "[5/5] Setting up PostgreSQL Database..."
+echo "[6/6] Setting up PostgreSQL Database..."
 
 # Read DB_NAME safely without sourcing .env (avoids CRLF/env parsing issues)
 DB_NAME="$(grep -E '^DB_NAME=' "$ENV_FILE" | head -n1 | cut -d= -f2- | tr -d '\r')"
@@ -117,7 +136,7 @@ echo ""
 # ---- Create Desktop Launcher ----
 DESKTOP_FILE="$HOME/.local/share/applications/gate-nexus.desktop"
 LAUNCH_SCRIPT="$SCRIPT_DIR/launch.sh"
-NATIVE_LAUNCH_SCRIPT="$SCRIPT_DIR/launch-native.sh"
+
 WRAPPER_SCRIPT="$HOME/.local/bin/gate-nexus-launch"
 ICON_TARGET="$HOME/.local/share/icons/gate-nexus.png"
 
@@ -141,7 +160,7 @@ cat > "$WRAPPER_SCRIPT" <<EOF
 LOG_DIR="$HOME/.cache/gate-nexus"
 mkdir -p "$LOG_DIR"
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] wrapper invoked" >> "$LOG_DIR/wrapper.log"
-exec /bin/bash "$NATIVE_LAUNCH_SCRIPT"
+exec /bin/bash "$LAUNCH_SCRIPT"
 EOF
 chmod +x "$WRAPPER_SCRIPT"
 
@@ -159,12 +178,14 @@ cat > "$DESKTOP_FILE" <<EOF
 Version=1.0
 Type=Application
 Name=GATE Nexus
-Comment=GATE Preparation App
+Comment=AI-Powered GATE & UPSC Study Suite
 Exec=${WRAPPER_SCRIPT}
 Icon=${DESKTOP_ICON}
 Terminal=false
-Categories=Education;
+Categories=Education;Science;
+Keywords=GATE;UPSC;Study;Timer;Exam;
 StartupNotify=true
+StartupWMClass=gate-nexus
 EOF
 
 chmod +x "$DESKTOP_FILE"
@@ -172,7 +193,7 @@ echo -e "${GREEN}Desktop launcher created at: $DESKTOP_FILE${NC}"
 
 # Make launch.sh executable
 chmod +x "$LAUNCH_SCRIPT" 2>/dev/null || true
-chmod +x "$NATIVE_LAUNCH_SCRIPT" 2>/dev/null || true
+
 
 echo ""
 echo "=================================================="
