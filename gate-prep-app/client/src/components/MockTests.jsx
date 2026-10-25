@@ -272,7 +272,7 @@ export default function MockTests() {
   const handleSaveAndNext = () => {
     if (!currentQ) return;
     const currentAns = answers[currentQ.id];
-    const hasAnswer = Array.isArray(currentAns) ? currentAns.length > 0 : String(currentAns).trim() !== '';
+    const hasAnswer = currentAns !== undefined && currentAns !== null && (Array.isArray(currentAns) ? currentAns.length > 0 : String(currentAns).trim() !== '');
 
     setStatuses((prev) => ({
       ...prev,
@@ -299,7 +299,7 @@ export default function MockTests() {
   const handleMarkForReviewAndNext = () => {
     if (!currentQ) return;
     const currentAns = answers[currentQ.id];
-    const hasAnswer = Array.isArray(currentAns) ? currentAns.length > 0 : String(currentAns).trim() !== '';
+    const hasAnswer = currentAns !== undefined && currentAns !== null && (Array.isArray(currentAns) ? currentAns.length > 0 : String(currentAns).trim() !== '');
 
     setStatuses((prev) => ({
       ...prev,
@@ -319,12 +319,16 @@ export default function MockTests() {
       
       const payloadAnswers = questions.map((q) => {
         let val = answers[q.id];
+        let selectedOption = null;
         if (Array.isArray(val)) {
-          val = val.sort().join(',');
+          selectedOption = val;
+        } else if (val !== undefined && val !== null && String(val).trim() !== '') {
+          selectedOption = q.question_type === 'NAT' ? (isNaN(Number(val)) ? val : Number(val)) : String(val);
         }
         return {
           question_id: q.id,
-          user_answer: val !== undefined && val !== null ? String(val) : '',
+          selected_option: selectedOption,
+          user_answer: Array.isArray(val) ? val.sort().join(',') : (val !== undefined && val !== null ? String(val) : ''),
           status: statuses[q.id] || STATUS.NOT_VISITED,
           time_spent_seconds: timeSpent[q.id] || 0
         };
@@ -335,14 +339,26 @@ export default function MockTests() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           time_taken_seconds: timeTakenSec,
+          duration_seconds: timeTakenSec,
           answers: payloadAnswers
         })
       });
 
-      if (!res.ok) throw new Error('Submission failed');
-      const data = await res.json();
-      
-      setScorecard(data);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Submission failed');
+      }
+
+      // Fetch the full review & solutions so report card is completely generated
+      const revRes = await fetch(`/api/tests/attempts/${attemptId}/review`);
+      if (revRes.ok) {
+        const revData = await revRes.json();
+        setScorecard(revData);
+      } else {
+        const submitData = await res.json();
+        setScorecard(submitData);
+      }
+
       setShowSubmitModal(false);
       setView('scorecard');
       fetchTests(); // Refresh catalog scores
@@ -694,8 +710,8 @@ export default function MockTests() {
                   {currentQ.question_type === 'MCQ' && (
                     <div className="space-y-3">
                       {(currentQ.options || []).map((opt, oIdx) => {
-                        const optKey = typeof opt === 'object' ? opt.key : String.fromCharCode(65 + oIdx);
-                        const optText = typeof opt === 'object' ? opt.text : opt;
+                        const optKey = typeof opt === 'object' && opt !== null ? (opt.id || opt.key || String.fromCharCode(65 + oIdx)) : String.fromCharCode(65 + oIdx);
+                        const optText = typeof opt === 'object' && opt !== null ? (opt.text ?? opt.value ?? opt.label ?? '') : String(opt);
                         const isSelected = answers[currentQ.id] === optKey;
 
                         return (
@@ -727,8 +743,8 @@ export default function MockTests() {
                         ★ Select one or more options (no partial marks)
                       </div>
                       {(currentQ.options || []).map((opt, oIdx) => {
-                        const optKey = typeof opt === 'object' ? opt.key : String.fromCharCode(65 + oIdx);
-                        const optText = typeof opt === 'object' ? opt.text : opt;
+                        const optKey = typeof opt === 'object' && opt !== null ? (opt.id || opt.key || String.fromCharCode(65 + oIdx)) : String.fromCharCode(65 + oIdx);
+                        const optText = typeof opt === 'object' && opt !== null ? (opt.text ?? opt.value ?? opt.label ?? '') : String(opt);
                         const currentArr = Array.isArray(answers[currentQ.id]) ? answers[currentQ.id] : [];
                         const isSelected = currentArr.includes(optKey);
 
@@ -996,10 +1012,10 @@ export default function MockTests() {
                   Test Performance Report
                 </span>
                 <h2 className="text-2xl font-black text-white mt-2">
-                  {scorecard.test?.title || 'Exam Scorecard'}
+                  {scorecard.test?.title || scorecard.attempt?.test_title || 'Exam Scorecard'}
                 </h2>
                 <p className="text-xs text-slate-300 mt-1">
-                  Completed in {Math.round((scorecard.attempt?.time_taken_seconds || 0) / 60)} minutes
+                  Completed in {Math.round((scorecard.attempt?.time_taken_seconds || scorecard.duration_seconds || 0) / 60)} minutes
                 </p>
               </div>
 
@@ -1007,25 +1023,29 @@ export default function MockTests() {
                 <div className="bg-slate-950/80 border border-slate-800 p-3.5 rounded-xl text-center">
                   <div className="text-[10px] text-slate-400 uppercase font-bold">Total Score</div>
                   <div className="text-2xl font-black text-emerald-400 font-mono mt-0.5">
-                    {scorecard.attempt?.score} <span className="text-xs text-slate-500 font-normal">/ {scorecard.test?.total_marks}</span>
+                    {scorecard.attempt?.score ?? scorecard.score ?? 0}{' '}
+                    <span className="text-xs text-slate-500 font-normal">
+                      / {scorecard.test?.total_marks ?? scorecard.total_marks ?? scorecard.attempt?.total_marks ?? 0}
+                    </span>
                   </div>
                 </div>
                 <div className="bg-slate-950/80 border border-slate-800 p-3.5 rounded-xl text-center">
                   <div className="text-[10px] text-slate-400 uppercase font-bold">Accuracy</div>
                   <div className="text-2xl font-black text-blue-400 font-mono mt-0.5">
-                    {scorecard.attempt?.accuracy_percent}%
+                    {scorecard.attempt?.accuracy_percent ?? scorecard.attempt?.accuracy ?? scorecard.accuracy ?? 0}%
                   </div>
                 </div>
                 <div className="bg-slate-950/80 border border-slate-800 p-3.5 rounded-xl text-center">
                   <div className="text-[10px] text-slate-400 uppercase font-bold">Correct / Total</div>
                   <div className="text-2xl font-black text-purple-400 font-mono mt-0.5">
-                    {scorecard.answers?.filter((a) => a.is_correct).length} / {scorecard.answers?.length}
+                    {(scorecard.answers || scorecard.questions || []).filter((a) => a.is_correct).length} /{' '}
+                    {(scorecard.answers || scorecard.questions || []).length || scorecard.attempt?.total_questions || 0}
                   </div>
                 </div>
                 <div className="bg-slate-950/80 border border-slate-800 p-3.5 rounded-xl text-center">
                   <div className="text-[10px] text-slate-400 uppercase font-bold">Negative Deducted</div>
                   <div className="text-2xl font-black text-red-400 font-mono mt-0.5">
-                    -{Math.abs(scorecard.negative_deducted || 0).toFixed(2)}
+                    -{Math.abs(scorecard.negative_deducted ?? scorecard.attempt?.negative_marks ?? scorecard.negative_marks ?? 0).toFixed(2)}
                   </div>
                 </div>
               </div>
@@ -1040,15 +1060,19 @@ export default function MockTests() {
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {Object.entries(scorecard.topic_breakdown).map(([topic, data]) => {
+                {(Array.isArray(scorecard.topic_breakdown)
+                  ? scorecard.topic_breakdown
+                  : Object.entries(scorecard.topic_breakdown).map(([k, v]) => ({ topic: v.topic || k, ...v }))
+                ).map((data, idx) => {
+                  const topicName = data.topic || `Topic ${idx + 1}`;
                   const acc = Math.round(data.accuracy || 0);
                   const isStrong = acc >= 70;
                   const isWeak = acc < 50;
 
                   return (
-                    <div key={topic} className="p-3.5 bg-slate-950 rounded-xl border border-slate-800/80 space-y-2">
+                    <div key={topicName} className="p-3.5 bg-slate-950 rounded-xl border border-slate-800/80 space-y-2">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-white line-clamp-1">{topic}</span>
+                        <span className="font-bold text-white line-clamp-1">{topicName}</span>
                         <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
                           isStrong ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' :
                           isWeak ? 'bg-red-500/10 text-red-400 border border-red-500/30' :
@@ -1064,7 +1088,7 @@ export default function MockTests() {
                         />
                       </div>
                       <div className="flex justify-between text-[11px] text-slate-400 font-mono">
-                        <span>{data.correct}/{data.total} Correct</span>
+                        <span>{data.correct || 0}/{data.total || data.total_questions || data.attempted || 0} Correct</span>
                         <span>{acc}%</span>
                       </div>
                     </div>
@@ -1096,16 +1120,17 @@ export default function MockTests() {
             </div>
 
             <div className="space-y-4">
-              {(scorecard.answers || [])
+              {(scorecard.answers || scorecard.questions || [])
                 .filter((ans) => {
+                  const hasUserAns = ans.user_answer !== undefined && ans.user_answer !== null && String(ans.user_answer).trim() !== '';
                   if (solutionFilter === 'CORRECT') return ans.is_correct;
-                  if (solutionFilter === 'INCORRECT') return !ans.is_correct && String(ans.user_answer).trim() !== '';
-                  if (solutionFilter === 'UNATTEMPTED') return !ans.user_answer || String(ans.user_answer).trim() === '';
+                  if (solutionFilter === 'INCORRECT') return !ans.is_correct && hasUserAns;
+                  if (solutionFilter === 'UNATTEMPTED') return !hasUserAns;
                   return true;
                 })
                 .map((ans, idx) => (
                   <div
-                    key={ans.question_id || idx}
+                    key={ans.question_id || ans.id || idx}
                     className={`bg-slate-900 border rounded-2xl p-5 shadow-lg space-y-4 ${
                       ans.is_correct
                         ? 'border-emerald-500/30'
@@ -1118,7 +1143,7 @@ export default function MockTests() {
                       <div className="flex items-center gap-2.5">
                         <span className="font-bold text-white text-sm">Question {idx + 1}</span>
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">
-                          {ans.question_type || 'MCQ'}
+                          {ans.question_type || ans.type || 'MCQ'}
                         </span>
                         <span className="text-xs text-slate-400">
                           {ans.topic && `(${ans.topic})`}
@@ -1128,9 +1153,9 @@ export default function MockTests() {
                       <div className="flex items-center gap-3">
                         <span className="text-xs font-mono font-bold">
                           {ans.is_correct ? (
-                            <span className="text-emerald-400">+{ans.marks_awarded} Marks</span>
-                          ) : ans.user_answer ? (
-                            <span className="text-red-400">-{Math.abs(ans.marks_awarded)} Marks</span>
+                            <span className="text-emerald-400">+{ans.marks_awarded ?? ans.marks ?? 1} Marks</span>
+                          ) : ans.user_answer && String(ans.user_answer).trim() !== '' ? (
+                            <span className="text-red-400">-{Math.abs(ans.marks_awarded ?? ans.negative_marks ?? 0)} Marks</span>
                           ) : (
                             <span className="text-slate-500">0 Marks</span>
                           )}
@@ -1146,10 +1171,18 @@ export default function MockTests() {
                     {Array.isArray(ans.options) && (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                         {ans.options.map((opt, oIdx) => {
-                          const optKey = typeof opt === 'object' ? opt.key : String.fromCharCode(65 + oIdx);
-                          const optText = typeof opt === 'object' ? opt.text : opt;
-                          const isUserPick = String(ans.user_answer).includes(optKey);
-                          const isCorrectPick = String(ans.correct_answer).includes(optKey);
+                          const optKey = typeof opt === 'object' && opt !== null ? (opt.id || opt.key || String.fromCharCode(65 + oIdx)) : String.fromCharCode(65 + oIdx);
+                          const optText = typeof opt === 'object' && opt !== null ? (opt.text ?? opt.value ?? opt.label ?? '') : String(opt);
+                          
+                          const correctTokens = Array.isArray(ans.correct_answer)
+                            ? ans.correct_answer.map(String)
+                            : String(ans.correct_answer ?? '').split(',').map((s) => s.trim());
+                          const isCorrectPick = correctTokens.includes(optKey);
+
+                          const userTokens = Array.isArray(ans.user_answer)
+                            ? ans.user_answer.map(String)
+                            : String(ans.user_answer ?? '').split(',').map((s) => s.trim());
+                          const isUserPick = userTokens.includes(optKey);
 
                           return (
                             <div
@@ -1174,13 +1207,21 @@ export default function MockTests() {
                     <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono">
                       <div>
                         <span className="text-slate-400">Your Answer: </span>
-                        <strong className={ans.is_correct ? 'text-emerald-400' : 'text-red-400'}>
-                          {ans.user_answer || '(Unattempted)'}
+                        <strong className={ans.is_correct ? 'text-emerald-400' : ans.user_answer ? 'text-red-400' : 'text-slate-400'}>
+                          {Array.isArray(ans.user_answer)
+                            ? ans.user_answer.join(', ')
+                            : (ans.user_answer !== undefined && ans.user_answer !== null && String(ans.user_answer).trim() !== ''
+                                ? String(ans.user_answer)
+                                : '(Unattempted)')}
                         </strong>
                       </div>
                       <div>
                         <span className="text-slate-400">Correct Answer: </span>
-                        <strong className="text-emerald-400">{ans.correct_answer}</strong>
+                        <strong className="text-emerald-400">
+                          {Array.isArray(ans.correct_answer)
+                            ? ans.correct_answer.join(', ')
+                            : String(ans.correct_answer ?? '')}
+                        </strong>
                       </div>
                     </div>
 

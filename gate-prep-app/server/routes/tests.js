@@ -524,7 +524,11 @@ async function submitAttempt(req, res) {
       const qNegMarks = Number(q.negative_marks || (qType === 'MCQ' ? 0.33 : 0.0));
 
       const rawAns = studentAnswerMap.get(qId);
-      const selectedOption = rawAns ? rawAns.selected_option : null;
+      const selectedOption = rawAns
+        ? (rawAns.selected_option !== undefined && rawAns.selected_option !== null
+            ? rawAns.selected_option
+            : rawAns.user_answer)
+        : null;
       const status = rawAns ? (rawAns.status || 'ANSWERED') : 'NOT_ANSWERED';
       const timeSpent = rawAns ? parseInt(rawAns.time_spent_seconds || 0, 10) : 0;
 
@@ -756,8 +760,32 @@ async function submitAttempt(req, res) {
       unattempted_count: unattemptedCount,
       positive_marks: Math.round(positiveMarks * 100) / 100,
       negative_marks: Math.round(negativeMarks * 100) / 100,
+      negative_deducted: Math.round(negativeMarks * 100) / 100,
       duration_seconds: timeTaken,
-      time_taken_seconds: timeTaken
+      time_taken_seconds: timeTaken,
+      attempt: {
+        id: attemptId,
+        test_id: attempt.test_id,
+        test_title: test.title,
+        status: 'completed',
+        score: netScore,
+        total_marks: totalMarks,
+        accuracy: accuracy,
+        accuracy_percent: accuracy,
+        attempted_count: attemptedCount,
+        correct_count: correctCount,
+        incorrect_count: incorrectCount,
+        unattempted_count: unattemptedCount,
+        positive_marks: Math.round(positiveMarks * 100) / 100,
+        negative_marks: Math.round(negativeMarks * 100) / 100,
+        time_taken_seconds: timeTaken
+      },
+      test: {
+        id: test.id,
+        title: test.title,
+        total_marks: totalMarks,
+        total_questions: questions.length
+      }
     });
   } catch (err) {
     console.error('Error submitting mock test attempt:', err);
@@ -864,6 +892,7 @@ async function reviewAttempt(req, res) {
 
     const topicBreakdown = Array.from(topicMap.values()).map((t) => ({
       ...t,
+      total: t.total_questions,
       marks_obtained: Math.round(t.marks_obtained * 100) / 100,
       accuracy: t.attempted > 0 ? Math.round((t.correct / t.attempted) * 10000) / 100 : 0.0
     }));
@@ -872,7 +901,7 @@ async function reviewAttempt(req, res) {
       attempt: {
         id: attempt.id,
         test_id: attempt.test_id,
-        test_title: attempt.test_title,
+        test_title: attempt.test_title || (test && test.title),
         category: attempt.category,
         stream: attempt.stream,
         status: attempt.status,
@@ -880,11 +909,12 @@ async function reviewAttempt(req, res) {
         end_time: attempt.end_time,
         duration_seconds: attempt.duration_seconds || attempt.time_taken_seconds,
         time_taken_seconds: attempt.time_taken_seconds || attempt.duration_seconds,
-        total_questions: attempt.total_questions,
-        total_marks: Number(attempt.total_marks || attempt.max_score),
-        max_score: Number(attempt.max_score || attempt.total_marks),
+        total_questions: attempt.total_questions || questions.length,
+        total_marks: Number(attempt.total_marks || (test && test.total_marks) || 0),
+        max_score: Number(attempt.max_score || (test && test.total_marks) || 0),
         score: Number(attempt.score),
         accuracy: Number(attempt.accuracy),
+        accuracy_percent: Number(attempt.accuracy),
         attempted_count: attempt.attempted_count,
         correct_count: attempt.correct_count,
         incorrect_count: attempt.incorrect_count,
@@ -892,6 +922,14 @@ async function reviewAttempt(req, res) {
         positive_marks: Number(attempt.positive_marks),
         negative_marks: Number(attempt.negative_marks)
       },
+      test: {
+        id: test ? test.id : attempt.test_id,
+        title: test ? test.title : attempt.test_title,
+        total_marks: Number((test && test.total_marks) || attempt.total_marks || 0),
+        total_questions: Number((test && test.total_questions) || attempt.total_questions || questions.length)
+      },
+      negative_deducted: Number(attempt.negative_marks || 0),
+      answers: reviewQuestions,
       questions: reviewQuestions,
       topic_breakdown: topicBreakdown
     });
