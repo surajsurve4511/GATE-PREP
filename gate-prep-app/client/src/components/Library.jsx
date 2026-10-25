@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { FolderOpen, FileText, ChevronRight, CheckCircle2, Plus, Folder, File, ArrowLeft, Youtube, ExternalLink, PlayCircle, Trash2 } from 'lucide-react';
+import { FolderOpen, FileText, ChevronRight, CheckCircle2, Plus, Folder, File, ArrowLeft, Youtube, ExternalLink, PlayCircle, Trash2, Search, X } from 'lucide-react';
+
+const ROOT_LIBRARY_PATH = '/home/suraj/Suraj/MY_OS/GATE PREP';
+const DEFAULT_STUDY_GUIDE_PATH = '/home/suraj/Suraj/MY_OS/GATE PREP/GATE_UPSC_Complete_Study_Guide.pdf';
 
 const Card = ({ children, className = "" }) => (
   <div className={`bg-slate-900 border border-slate-800 rounded-xl shadow-lg p-6 ${className}`}>
@@ -15,6 +18,7 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
   const [currentPath, setCurrentPath] = useState(null);
   const [files, setFiles] = useState([]);
   const [history, setHistory] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
 
   // Tracker State
   const [progress, setProgress] = useState({}); // { "TopicName-2024": true }
@@ -141,11 +145,13 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
         if (currentPath) setHistory(prev => [...prev, currentPath]);
         setCurrentPath(path);
         setFiles(data);
+        setSearchQuery('');
       }
     } catch (err) { console.error(err); }
   };
 
   const goBack = async () => {
+    setSearchQuery('');
     if (history.length === 0) {
       setCurrentPath(null);
       setFiles([]);
@@ -165,7 +171,13 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
   };
 
   const openFile = (path) => {
+    if (!path) return;
     window.open(`/api/library/open?path=${encodeURIComponent(path)}`, '_blank');
+  };
+
+  const openPYQDocument = (topicOrStream = null, year = null) => {
+    // Opens the local study guide or question paper in a new tab via /api/library/open
+    openFile(DEFAULT_STUDY_GUIDE_PATH);
   };
 
   const toggleProgress = async (topic, year) => {
@@ -201,6 +213,22 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
       }
     } catch (err) { console.error(err); }
   };
+
+  const filteredRoots = roots.filter(root => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase().trim();
+    return (
+      (root.name && root.name.toLowerCase().includes(q)) ||
+      (root.category && root.category.toLowerCase().includes(q)) ||
+      (root.path && root.path.toLowerCase().includes(q))
+    );
+  });
+
+  const filteredFiles = files.filter(file => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase().trim();
+    return file.name && file.name.toLowerCase().includes(q);
+  });
 
   return (
     <div className="space-y-6 animate-in fade-in">
@@ -374,9 +402,9 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
 
       {activeTab === 'explorer' && (
         <Card className="min-h-[500px]">
-          <div className="flex items-center gap-4 mb-6 border-b border-slate-800 pb-4">
+          <div className="flex items-center gap-4 mb-4 border-b border-slate-800 pb-4">
             {currentPath ? (
-              <button onClick={goBack} className="p-2 hover:bg-slate-800 rounded-full transition-colors">
+              <button onClick={goBack} className="p-2 hover:bg-slate-800 rounded-full transition-colors" title="Back to parent folder">
                 <ArrowLeft size={20} className="text-slate-400" />
               </button>
             ) : (
@@ -389,41 +417,108 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
             </div>
           </div>
 
+          {/* Real-time Search / Filter Input */}
+          <div className="mb-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="relative flex-1">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                placeholder={currentPath ? "Filter files and folders in current directory..." : "Filter library roots..."}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-9 py-2 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500/60 transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 p-0.5 rounded-full"
+                  title="Clear search"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 text-xs text-slate-400 self-end sm:self-center">
+              {searchQuery ? (
+                <span className="px-2.5 py-1 rounded bg-amber-500/10 border border-amber-500/20 text-amber-300 font-medium">
+                  {currentPath
+                    ? `${filteredFiles.length} of ${files.length} items match`
+                    : `${filteredRoots.length} of ${roots.length} roots match`
+                  }
+                </span>
+              ) : (
+                <span className="text-slate-500 font-mono">
+                  {currentPath ? `${files.length} items` : `${roots.length} roots`}
+                </span>
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {!currentPath && roots.map(root => (
+            {!currentPath && filteredRoots.map(root => (
               <div
                 key={root.id}
                 onClick={() => root.type === 'FOLDER' ? openFolder(root.path) : openFile(root.path)}
-                className="group p-4 bg-slate-950 border border-slate-800 rounded-xl hover:border-amber-500/50 hover:bg-slate-900 transition-all cursor-pointer flex items-center gap-4"
+                className="group p-4 bg-slate-950 border border-slate-800 rounded-xl hover:border-amber-500/50 hover:bg-slate-900 transition-all cursor-pointer flex items-center justify-between gap-4"
               >
-                <div className={`p-3 rounded-lg ${root.type === 'FOLDER' ? 'bg-blue-500/10 text-blue-400' : 'bg-red-500/10 text-red-400'}`}>
-                  {root.type === 'FOLDER' ? <Folder size={24} /> : <FileText size={24} />}
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className={`p-3 rounded-lg flex-shrink-0 ${root.type === 'FOLDER' ? 'bg-blue-500/10 text-blue-400' : 'bg-red-500/10 text-red-400'}`}>
+                    {root.type === 'FOLDER' ? <Folder size={24} /> : <FileText size={24} />}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-medium text-slate-200 group-hover:text-white truncate">{root.name}</h3>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <span className="text-xs text-slate-500 uppercase tracking-wider">{root.category}</span>
+                      <span className="text-[11px] text-slate-600 truncate font-mono max-w-[150px]">{root.path}</span>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="font-medium text-slate-200 group-hover:text-white">{root.name}</h3>
-                  <span className="text-xs text-slate-500 uppercase tracking-wider">{root.category}</span>
+                <div className="flex items-center gap-2 text-slate-500 group-hover:text-slate-300">
+                  {root.type === 'FOLDER' ? <ChevronRight size={18} /> : <ExternalLink size={16} />}
                 </div>
               </div>
             ))}
 
-            {currentPath && files.map((file, idx) => (
+            {!currentPath && filteredRoots.length === 0 && (
+              <div className="col-span-full text-center py-12 text-slate-500">
+                {searchQuery ? `No library roots matching "${searchQuery}"` : 'No roots configured'}
+              </div>
+            )}
+
+            {currentPath && filteredFiles.map((file, idx) => (
               <div
                 key={idx}
                 onClick={() => file.isDirectory ? openFolder(file.path) : openFile(file.path)}
                 className="group p-3 bg-slate-950 border border-slate-800 rounded-lg hover:border-slate-600 hover:bg-slate-900 transition-all cursor-pointer flex items-center gap-3"
+                title={file.isDirectory ? `Open directory: ${file.name}` : `Open file in new tab: ${file.name}`}
               >
                 {file.isDirectory ? (
-                  <Folder size={20} className="text-blue-400" />
+                  <Folder size={20} className="text-blue-400 flex-shrink-0" />
                 ) : (
-                  <File size={20} className="text-slate-400 group-hover:text-slate-200" />
+                  <File size={20} className="text-slate-400 group-hover:text-slate-200 flex-shrink-0" />
                 )}
                 <span className="text-sm text-slate-300 truncate flex-1">{file.name}</span>
+                {!file.isDirectory && (
+                  <ExternalLink size={14} className="text-slate-500 group-hover:text-emerald-400 transition-colors" />
+                )}
               </div>
             ))}
 
-            {currentPath && files.length === 0 && (
+            {currentPath && filteredFiles.length === 0 && (
               <div className="col-span-full text-center py-12 text-slate-500">
-                Empty Directory
+                {searchQuery ? (
+                  <div className="space-y-2">
+                    <p>No files or folders matching "{searchQuery}"</p>
+                    <button
+                      onClick={() => setSearchQuery('')}
+                      className="text-xs text-amber-400 hover:underline"
+                    >
+                      Clear filter
+                    </button>
+                  </div>
+                ) : (
+                  'Empty Directory'
+                )}
               </div>
             )}
           </div>
@@ -434,19 +529,51 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
         <div className="space-y-8">
           {/* CS Tracker */}
           <div className="space-y-4">
-            <h2 className="text-xl font-bold text-emerald-400 flex items-center gap-2">
-              <CheckCircle2 /> CS Stream Progress
-            </h2>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 className="text-xl font-bold text-emerald-400 flex items-center gap-2">
+                <CheckCircle2 /> CS Stream Progress
+              </h2>
+              <button
+                onClick={() => openPYQDocument('CS')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 transition-all shadow-sm self-start sm:self-auto"
+                title="Open CS Study Guide & Syllabus in local viewer"
+              >
+                <FileText size={14} className="text-emerald-400" />
+                <span>Open PYQ Paper / Document</span>
+                <ExternalLink size={12} className="text-emerald-400/70" />
+              </button>
+            </div>
+
             {SYLLABUS_CS.map(subject => (
               <div key={subject.id} className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-                <div className="bg-slate-950 px-6 py-3 border-b border-slate-800 font-semibold text-slate-200">
-                  {subject.title}
+                <div className="bg-slate-950 px-6 py-3 border-b border-slate-800 flex items-center justify-between">
+                  <span className="font-semibold text-slate-200">{subject.title}</span>
+                  <button
+                    onClick={() => openPYQDocument(subject.title)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 transition-colors"
+                    title={`Open notes / question paper for ${subject.title}`}
+                  >
+                    <FileText size={12} className="text-emerald-400" />
+                    <span>Open Subject Doc</span>
+                    <ExternalLink size={10} />
+                  </button>
                 </div>
                 <div className="divide-y divide-slate-800">
                   {subject.topics.map((topic, tIdx) => (
                     <div key={tIdx} className="p-4 hover:bg-slate-800/30 transition-colors">
                       <div className="flex flex-col md:flex-row md:items-center gap-4">
-                        <div className="w-1/3 text-sm text-slate-300 font-medium">{topic}</div>
+                        <div className="w-full md:w-1/3 flex items-center justify-between pr-2">
+                          <span className="text-sm text-slate-300 font-medium">{topic}</span>
+                          <button
+                            onClick={() => openPYQDocument(topic)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 transition-colors"
+                            title={`Open PYQ Paper / Document for ${topic}`}
+                          >
+                            <FileText size={11} className="text-emerald-400" />
+                            <span>Open PYQ Paper</span>
+                            <ExternalLink size={10} />
+                          </button>
+                        </div>
                         <div className="flex-1 flex flex-wrap gap-1">
                           {years.map(year => {
                             const isDone = progress[`${topic}-${year}`];
@@ -475,19 +602,51 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
 
           {/* DA Tracker */}
           <div className="space-y-4">
-            <h2 className="text-xl font-bold text-violet-400 flex items-center gap-2">
-              <CheckCircle2 /> DA Stream Progress
-            </h2>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 className="text-xl font-bold text-violet-400 flex items-center gap-2">
+                <CheckCircle2 /> DA Stream Progress
+              </h2>
+              <button
+                onClick={() => openPYQDocument('DA')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border border-violet-500/30 transition-all shadow-sm self-start sm:self-auto"
+                title="Open DA Study Guide & Syllabus in local viewer"
+              >
+                <FileText size={14} className="text-violet-400" />
+                <span>Open PYQ Paper / Document</span>
+                <ExternalLink size={12} className="text-violet-400/70" />
+              </button>
+            </div>
+
             {SYLLABUS_DA.map(subject => (
               <div key={subject.id} className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-                <div className="bg-slate-950 px-6 py-3 border-b border-slate-800 font-semibold text-slate-200">
-                  {subject.title}
+                <div className="bg-slate-950 px-6 py-3 border-b border-slate-800 flex items-center justify-between">
+                  <span className="font-semibold text-slate-200">{subject.title}</span>
+                  <button
+                    onClick={() => openPYQDocument(subject.title)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 transition-colors"
+                    title={`Open notes / question paper for ${subject.title}`}
+                  >
+                    <FileText size={12} className="text-violet-400" />
+                    <span>Open Subject Doc</span>
+                    <ExternalLink size={10} />
+                  </button>
                 </div>
                 <div className="divide-y divide-slate-800">
                   {subject.topics.map((topic, tIdx) => (
                     <div key={tIdx} className="p-4 hover:bg-slate-800/30 transition-colors">
                       <div className="flex flex-col md:flex-row md:items-center gap-4">
-                        <div className="w-1/3 text-sm text-slate-300 font-medium">{topic}</div>
+                        <div className="w-full md:w-1/3 flex items-center justify-between pr-2">
+                          <span className="text-sm text-slate-300 font-medium">{topic}</span>
+                          <button
+                            onClick={() => openPYQDocument(topic)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-violet-300 border border-slate-800 hover:border-violet-500/40 transition-colors"
+                            title={`Open PYQ Paper / Document for ${topic}`}
+                          >
+                            <FileText size={11} className="text-violet-400" />
+                            <span>Open PYQ Paper</span>
+                            <ExternalLink size={10} />
+                          </button>
+                        </div>
                         <div className="flex-1 flex flex-wrap gap-1">
                           {years.map(year => {
                             const isDone = progress[`${topic}-${year}`];
@@ -520,26 +679,53 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {/* CS Papers */}
           <Card>
-            <h2 className="text-xl font-bold text-emerald-400 flex items-center gap-2 mb-6">
-              <FileText /> CS Full Papers
-            </h2>
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-bold text-emerald-400 flex items-center gap-2">
+                <FileText /> CS Full Papers
+              </h2>
+              <button
+                onClick={() => openPYQDocument('CS')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 transition-all"
+                title="Open local question paper document"
+              >
+                <FileText size={14} />
+                <span>Open Document</span>
+                <ExternalLink size={12} />
+              </button>
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {years.map(year => {
                 const isDone = paperProgress[`CS-${year}`];
                 return (
-                  <button
+                  <div
                     key={year}
-                    onClick={() => togglePaperProgress('CS', year)}
                     className={`p-3 rounded-lg border text-center transition-all ${isDone
                         ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-600 hover:text-slate-200'
                       }`}
                   >
                     <div className="text-lg font-bold">{year}</div>
-                    <div className="text-[10px] uppercase tracking-wider mt-1">
-                      {isDone ? 'Solved' : 'Pending'}
+                    <div className="flex items-center justify-center gap-2 mt-2">
+                      <button
+                        onClick={() => togglePaperProgress('CS', year)}
+                        className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded border transition-colors ${
+                          isDone
+                            ? 'bg-emerald-500/30 border-emerald-500 text-emerald-300'
+                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                        }`}
+                        title="Toggle solved status"
+                      >
+                        {isDone ? 'Solved' : 'Pending'}
+                      </button>
+                      <button
+                        onClick={() => openPYQDocument('CS', year)}
+                        className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-emerald-400 border border-slate-700 transition-colors"
+                        title={`Open GATE CS ${year} Paper / Document`}
+                      >
+                        <ExternalLink size={12} />
+                      </button>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -547,26 +733,53 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
 
           {/* DA Papers */}
           <Card>
-            <h2 className="text-xl font-bold text-violet-400 flex items-center gap-2 mb-6">
-              <FileText /> DA Full Papers
-            </h2>
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-bold text-violet-400 flex items-center gap-2">
+                <FileText /> DA Full Papers
+              </h2>
+              <button
+                onClick={() => openPYQDocument('DA')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border border-violet-500/30 transition-all"
+                title="Open local question paper document"
+              >
+                <FileText size={14} />
+                <span>Open Document</span>
+                <ExternalLink size={12} />
+              </button>
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {years.map(year => {
                 const isDone = paperProgress[`DA-${year}`];
                 return (
-                  <button
+                  <div
                     key={year}
-                    onClick={() => togglePaperProgress('DA', year)}
                     className={`p-3 rounded-lg border text-center transition-all ${isDone
                         ? 'bg-violet-500/20 border-violet-500 text-violet-400'
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-600 hover:text-slate-200'
                       }`}
                   >
                     <div className="text-lg font-bold">{year}</div>
-                    <div className="text-[10px] uppercase tracking-wider mt-1">
-                      {isDone ? 'Solved' : 'Pending'}
+                    <div className="flex items-center justify-center gap-2 mt-2">
+                      <button
+                        onClick={() => togglePaperProgress('DA', year)}
+                        className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded border transition-colors ${
+                          isDone
+                            ? 'bg-violet-500/30 border-violet-500 text-violet-300'
+                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                        }`}
+                        title="Toggle solved status"
+                      >
+                        {isDone ? 'Solved' : 'Pending'}
+                      </button>
+                      <button
+                        onClick={() => openPYQDocument('DA', year)}
+                        className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-violet-400 border border-slate-700 transition-colors"
+                        title={`Open GATE DA ${year} Paper / Document`}
+                      >
+                        <ExternalLink size={12} />
+                      </button>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>

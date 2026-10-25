@@ -14,7 +14,16 @@ import {
   CheckCircle,
   CalendarDays,
   GraduationCap,
-  Newspaper
+  Newspaper,
+  LogOut,
+  Users,
+  Target,
+  ShieldCheck,
+  MessageSquare,
+  CheckSquare,
+  BookText,
+  Users2,
+  Layers
 } from 'lucide-react';
 
 import Dashboard from './components/Dashboard';
@@ -25,6 +34,17 @@ import AIModal from './components/AIModal';
 import StudyPlanner from './components/StudyPlanner';
 import UPSCSyllabus from './components/UPSCSyllabus';
 import MindCoach from './components/MindCoach';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import AuthPages from './components/AuthPages';
+import MentorDashboard from './components/MentorDashboard';
+import StudentTasks from './components/StudentTasks';
+import ParentDashboard from './components/ParentDashboard';
+import NotificationBell from './components/NotificationBell';
+import Messages from './components/Messages';
+import MockTests from './components/MockTests';
+import Notes from './components/Notes';
+import StudyGroups from './components/StudyGroups';
+import Flashcards from './components/Flashcards';
 
 // ─── Error Boundary ─────────────────────────
 class ErrorBoundary extends React.Component {
@@ -90,7 +110,17 @@ const callGemini = async (prompt, systemInstruction = "") => {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, systemInstruction })
     });
-    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+    if (!response.ok) {
+      if (response.status === 403) {
+        let errJson = {};
+        try { errJson = await response.json(); } catch (e) {}
+        const err = new Error(errJson.error || "Access to AI Tutor has been blocked by your parent.");
+        err.status = 403;
+        err.code = errJson.code || 'PARENTAL_CONTROL_BLOCKED';
+        throw err;
+      }
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
     const data = await response.json();
     return data.response || "No response from AI.";
   } catch (error) { console.error("AI Error:", error); throw error; }
@@ -125,8 +155,39 @@ const playBeep = (label = '') => {
   }
 };
 
-function App() {
-  const [activeTab, setActiveTab] = useState('dashboard');
+function AppContent() {
+  const { user, loading, isAuthenticated, logout } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
+          <p className="text-slate-400">Loading GATE Nexus...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <AuthPages />;
+  }
+
+  const getInitialTab = (role) => {
+    if (role === 'MENTOR') return 'mentor-dashboard';
+    if (role === 'PARENT') return 'parent-dashboard';
+    return 'dashboard';
+  };
+
+  const [activeTab, setActiveTab] = useState(() => getInitialTab(user?.role));
+
+  useEffect(() => {
+    if (user?.role === 'PARENT' && (activeTab === 'dashboard' || activeTab === 'mentor-dashboard')) {
+      setActiveTab('parent-dashboard');
+    } else if (user?.role === 'MENTOR' && activeTab === 'dashboard') {
+      setActiveTab('mentor-dashboard');
+    }
+  }, [user?.role]);
   const [checkedTopics, setCheckedTopics] = useState({});
   const [todos, setTodos] = useState([]);
   const [notes, setNotes] = useState('');
@@ -332,13 +393,27 @@ function App() {
 
   // AI Helper
   const handleExplainTopic = async (topic) => {
-    setAiModalOpen(true); setAiLoading(true); setAiContent({ title: `Explaining: ${topic}`, body: '' });
+    setAiModalOpen(true);
+    setAiLoading(true);
+    setAiContent({ title: `Explaining: ${topic}`, body: '', isBlocked: false, code: null });
     try {
       const prompt = `Explain the concept '${topic}' for a GATE/UPSC exam aspirant. Structure: 1. Definition 2. Key Concept/Formula 3. Example. Keep under 200 words.`;
       const response = await callGemini(prompt, "You are an expert GATE & UPSC tutor.");
-      setAiContent({ title: topic, body: response });
-    } catch (error) { setAiContent({ title: 'Error', body: 'Failed to fetch explanation.' }); }
-    finally { setAiLoading(false); }
+      setAiContent({ title: topic, body: response, isBlocked: false, code: null });
+    } catch (error) {
+      if (error.status === 403 || error.code === 'PARENTAL_CONTROL_BLOCKED') {
+        setAiContent({
+          title: 'Access Restricted',
+          body: error.message || 'Access to AI Tutor has been blocked by your parent.',
+          isBlocked: true,
+          code: 'PARENTAL_CONTROL_BLOCKED'
+        });
+      } else {
+        setAiContent({ title: 'Error', body: 'Failed to fetch explanation.', isBlocked: false, code: null });
+      }
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   const handleShutdown = async () => {
@@ -404,52 +479,86 @@ function App() {
         </div>
 
         <nav className="space-y-1 flex-1 overflow-y-auto">
-          <NavItem id="dashboard" icon={BarChart3} label="Dashboard" color="text-blue-400" />
+          {user?.role === 'MENTOR' ? (
+            <>
+              <NavItem id="mentor-dashboard" icon={Users} label="My Students" color="text-blue-400" />
+              <NavItem id="messages" icon={MessageSquare} label="Messages" color="text-indigo-400" />
+            </>
+          ) : user?.role === 'PARENT' ? (
+            <>
+              <NavItem id="parent-dashboard" icon={ShieldCheck} label="Parent Dashboard" color="text-emerald-400" />
+            </>
+          ) : (
+            <>
+              <NavItem id="dashboard" icon={BarChart3} label="Dashboard" color="text-blue-400" />
+              <NavItem id="student-tasks" icon={Target} label="My Tasks" color="text-red-400" />
+              <NavItem id="messages" icon={MessageSquare} label="Messages" color="text-indigo-400" />
 
-          <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">GATE DA</div>
-          <NavItem id="syllabus-cs" icon={Cpu} label="CS Stream" color="text-emerald-400" />
-          <NavItem id="syllabus-da" icon={BrainCircuit} label="DA Stream" color="text-violet-400" />
+              <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">GATE DA</div>
+              <NavItem id="syllabus-cs" icon={Cpu} label="CS Stream" color="text-emerald-400" />
+              <NavItem id="syllabus-da" icon={BrainCircuit} label="DA Stream" color="text-violet-400" />
 
-          <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">UPSC Prelims</div>
-          <NavItem id="upsc-syllabus" icon={GraduationCap} label="UPSC Syllabus" color="text-amber-400" />
+              <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">UPSC Prelims</div>
+              <NavItem id="upsc-syllabus" icon={GraduationCap} label="UPSC Syllabus" color="text-amber-400" />
 
-          <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">Study Plan</div>
-          <NavItem id="planner" icon={CalendarDays} label="Study Planner" color="text-cyan-400" />
+              <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">Study Plan</div>
+              <NavItem id="planner" icon={CalendarDays} label="Study Planner" color="text-cyan-400" />
 
-          <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">Resources</div>
-          <NavItem id="library" icon={LibraryIcon} label="Library & PYQs" color="text-amber-400" />
+              <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">Resources</div>
+              <NavItem id="library" icon={LibraryIcon} label="Library & PYQs" color="text-amber-400" />
+              <NavItem id="notes" icon={BookText} label="Study Notes" color="text-violet-400" />
+              <NavItem id="flashcards" icon={Layers} label="Flashcards" color="text-amber-400" />
 
-          <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">Tools</div>
-          <NavItem id="tools" icon={Clock} label="Timer" color="text-pink-400" />
+              <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">Assessment</div>
+              <NavItem id="mock-tests" icon={CheckSquare} label="Mock Tests" color="text-emerald-400" />
 
-          <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">Psychology</div>
-          <NavItem id="mindcoach" icon={BrainCircuit} label="Mind Coach" color="text-violet-400" />
+              <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">Collaboration</div>
+              <NavItem id="study-groups" icon={Users2} label="Study Groups" color="text-cyan-400" />
+
+              <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">Tools</div>
+              <NavItem id="tools" icon={Clock} label="Timer" color="text-pink-400" />
+
+              <div className="pt-4 pb-2 px-4 text-xs font-semibold text-slate-600 uppercase tracking-wider">Psychology</div>
+              <NavItem id="mindcoach" icon={BrainCircuit} label="Mind Coach" color="text-violet-400" />
+            </>
+          )}
         </nav>
 
         <div className="px-4 py-4 border-t border-slate-800 space-y-3">
-          {/* XP Level in Sidebar */}
-          <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-500/5 border border-amber-500/10">
-            <div className="w-7 h-7 rounded-md bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-xs font-black text-white">
-              {xpData.level}
+          {user?.role === 'PARENT' ? (
+            <div className="flex items-center gap-2 p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium">
+              <ShieldCheck size={16} />
+              <span>Parent Mode Active</span>
             </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-xs text-white font-medium">{xpData.title}</div>
-              <div className="w-full bg-slate-800 rounded-full h-1 mt-0.5 overflow-hidden">
-                <div className="h-1 rounded-full bg-amber-500" style={{ width: `${Math.min(100, (xpData.xp_in_level / xpData.xp_for_next) * 100)}%` }} />
+          ) : user?.role === 'MENTOR' ? null : (
+            <>
+              {/* XP Level in Sidebar */}
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-500/5 border border-amber-500/10">
+                <div className="w-7 h-7 rounded-md bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-xs font-black text-white">
+                  {xpData.level}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs text-white font-medium">{xpData.title}</div>
+                  <div className="w-full bg-slate-800 rounded-full h-1 mt-0.5 overflow-hidden">
+                    <div className="h-1 rounded-full bg-amber-500" style={{ width: `${Math.min(100, (xpData.xp_in_level / xpData.xp_for_next) * 100)}%` }} />
+                  </div>
+                </div>
+                <div className="text-[9px] text-slate-500">{xpData.total_xp}</div>
               </div>
-            </div>
-            <div className="text-[9px] text-slate-500">{xpData.total_xp}</div>
-          </div>
-          {dueReviews.length > 0 && (
-            <button onClick={() => setActiveTab('dashboard')} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 transition-colors text-xs font-medium">
-              🔄 {dueReviews.length} review{dueReviews.length > 1 ? 's' : ''} due
-            </button>
+              {dueReviews.length > 0 && (
+                <button onClick={() => setActiveTab('dashboard')} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 transition-colors text-xs font-medium">
+                  🔄 {dueReviews.length} review{dueReviews.length > 1 ? 's' : ''} due
+                </button>
+              )}
+            </>
           )}
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-amber-500 flex items-center justify-center text-xs font-bold text-white">S</div>
+            <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-sm font-bold text-white">
+              {user?.name?.[0]?.toUpperCase() || 'S'}
+            </div>
             <div className="text-sm">
-              <div className="text-white font-medium">Suraj</div>
-              <div className="text-xs text-slate-500">GATE + UPSC 2027</div>
+              <div className="text-white font-medium">{user?.name || 'Student'}</div>
+              <div className="text-xs text-slate-500">{user?.role || 'STUDENT'}</div>
             </div>
           </div>
           <a href="/api/export" download className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors text-sm font-medium">
@@ -457,6 +566,9 @@ function App() {
           </a>
           <button onClick={() => setShowShutdownModal(true)} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors text-sm font-medium">
             <Power size={16} /><span>Shutdown App</span>
+          </button>
+          <button onClick={logout} className="flex items-center gap-2 text-sm text-slate-400 hover:text-red-400 px-3 py-2 rounded-lg transition-colors w-full font-medium">
+            <LogOut size={16} /><span>Sign Out</span>
           </button>
         </div>
       </aside>
@@ -468,20 +580,30 @@ function App() {
           <span className="font-bold text-white">GATE Nexus</span>
         </div>
         <div className="flex items-center gap-2">
-          {/* Mobile XP + Streak badges */}
-          <div className="flex items-center gap-1 px-2 py-1 bg-amber-500/10 rounded-full">
-            <span className="text-[10px] font-bold text-amber-400">Lv.{xpData.level}</span>
-          </div>
-          {studyStreak > 0 && (
-            <div className="flex items-center gap-1 px-2 py-1 bg-orange-500/10 rounded-full">
-              <span className="text-[10px]">🔥</span>
-              <span className="text-[10px] font-bold text-orange-400">{studyStreak}</span>
+          <NotificationBell onNavigate={setActiveTab} />
+          {user?.role === 'PARENT' ? (
+            <div className="flex items-center gap-1 px-2.5 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-full">
+              <ShieldCheck size={12} className="text-emerald-400" />
+              <span className="text-[10px] font-bold text-emerald-400">Parent Mode</span>
             </div>
-          )}
-          {dueReviews.length > 0 && (
-            <div className="flex items-center gap-1 px-2 py-1 bg-red-500/10 rounded-full">
-              <span className="text-[10px] font-bold text-red-400">🔄{dueReviews.length}</span>
-            </div>
+          ) : user?.role === 'MENTOR' ? null : (
+            <>
+              {/* Mobile XP + Streak badges */}
+              <div className="flex items-center gap-1 px-2 py-1 bg-amber-500/10 rounded-full">
+                <span className="text-[10px] font-bold text-amber-400">Lv.{xpData.level}</span>
+              </div>
+              {studyStreak > 0 && (
+                <div className="flex items-center gap-1 px-2 py-1 bg-orange-500/10 rounded-full">
+                  <span className="text-[10px]">🔥</span>
+                  <span className="text-[10px] font-bold text-orange-400">{studyStreak}</span>
+                </div>
+              )}
+              {dueReviews.length > 0 && (
+                <div className="flex items-center gap-1 px-2 py-1 bg-red-500/10 rounded-full">
+                  <span className="text-[10px] font-bold text-red-400">🔄{dueReviews.length}</span>
+                </div>
+              )}
+            </>
           )}
           <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="text-slate-400 ml-1">
             {mobileMenuOpen ? <X /> : <Menu />}
@@ -493,22 +615,86 @@ function App() {
       {mobileMenuOpen && (
         <div className="md:hidden fixed inset-0 top-14 bg-slate-950/95 z-20 p-4 overflow-y-auto">
           <nav className="space-y-1">
-            <NavItem id="dashboard" icon={BarChart3} label="Dashboard" color="text-blue-400" />
-            <NavItem id="syllabus-cs" icon={Cpu} label="CS Stream" color="text-emerald-400" />
-            <NavItem id="syllabus-da" icon={BrainCircuit} label="DA Stream" color="text-violet-400" />
-            <NavItem id="upsc-syllabus" icon={GraduationCap} label="UPSC Syllabus" color="text-amber-400" />
-            <NavItem id="planner" icon={CalendarDays} label="Study Planner" color="text-cyan-400" />
-            <NavItem id="library" icon={LibraryIcon} label="Library & PYQs" color="text-amber-400" />
-            <NavItem id="tools" icon={Clock} label="Timer" color="text-pink-400" />
-            <NavItem id="mindcoach" icon={BrainCircuit} label="Mind Coach" color="text-violet-400" />
+            {user?.role === 'MENTOR' ? (
+              <>
+                <NavItem id="mentor-dashboard" icon={Users} label="My Students" color="text-blue-400" />
+                <NavItem id="messages" icon={MessageSquare} label="Messages" color="text-indigo-400" />
+              </>
+            ) : user?.role === 'PARENT' ? (
+              <>
+                <NavItem id="parent-dashboard" icon={ShieldCheck} label="Parent Dashboard" color="text-emerald-400" />
+              </>
+            ) : (
+              <>
+                <NavItem id="dashboard" icon={BarChart3} label="Dashboard" color="text-blue-400" />
+                <NavItem id="student-tasks" icon={Target} label="My Tasks" color="text-red-400" />
+                <NavItem id="messages" icon={MessageSquare} label="Messages" color="text-indigo-400" />
+                <NavItem id="syllabus-cs" icon={Cpu} label="CS Stream" color="text-emerald-400" />
+                <NavItem id="syllabus-da" icon={BrainCircuit} label="DA Stream" color="text-violet-400" />
+                <NavItem id="upsc-syllabus" icon={GraduationCap} label="UPSC Syllabus" color="text-amber-400" />
+                <NavItem id="planner" icon={CalendarDays} label="Study Planner" color="text-cyan-400" />
+                <NavItem id="library" icon={LibraryIcon} label="Library & PYQs" color="text-amber-400" />
+                <NavItem id="notes" icon={BookText} label="Study Notes" color="text-violet-400" />
+                <NavItem id="flashcards" icon={Layers} label="Flashcards" color="text-amber-400" />
+                <NavItem id="mock-tests" icon={CheckSquare} label="Mock Tests" color="text-emerald-400" />
+                <NavItem id="study-groups" icon={Users2} label="Study Groups" color="text-cyan-400" />
+                <NavItem id="tools" icon={Clock} label="Timer" color="text-pink-400" />
+                <NavItem id="mindcoach" icon={BrainCircuit} label="Mind Coach" color="text-violet-400" />
+              </>
+            )}
           </nav>
         </div>
       )}
 
-      {/* Main Content */}
-      <main className="flex-1 md:ml-64 p-4 md:p-8 pt-20 md:pt-8 overflow-y-auto">
-        <div className="max-w-6xl mx-auto">
-          {activeTab === 'dashboard' && (
+      {/* Main Content Container with Desktop Header */}
+      <div className="flex-1 md:ml-64 flex flex-col min-h-screen">
+        {/* Desktop Header */}
+        <header className="hidden md:flex items-center justify-between px-8 py-3.5 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur sticky top-0 z-20">
+          <div className="flex items-center gap-3">
+            <h1 className="text-lg font-bold text-white capitalize tracking-tight">
+              {activeTab === 'student-tasks' ? 'Mentor Assignments' :
+               activeTab === 'mentor-dashboard' ? 'Mentor Dashboard' :
+               activeTab === 'parent-dashboard' ? 'Parental Controls' :
+               activeTab === 'messages' ? 'Direct Messages' :
+               activeTab === 'dashboard' ? 'Dashboard' :
+               activeTab === 'library' ? 'Library & PYQs' :
+               activeTab === 'notes' ? 'Study Notes & Knowledge Base' :
+               activeTab === 'flashcards' ? 'Active Recall Flashcards' :
+               activeTab === 'planner' ? 'Study Planner' :
+               activeTab === 'tools' ? 'Timer & Focus' :
+               activeTab === 'mock-tests' ? 'Mock Tests & GATE CBT' :
+               activeTab === 'study-groups' ? 'Study Groups & Peer Circles' :
+               activeTab === 'mindcoach' ? 'Mind Coach' :
+               activeTab.replace('-', ' ')}
+            </h1>
+          </div>
+          <div className="flex items-center gap-4">
+            <NotificationBell onNavigate={setActiveTab} />
+            <div className="h-4 w-px bg-slate-800" />
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold text-white uppercase ring-2 ring-blue-500/20">
+                {user?.name?.[0] || 'U'}
+              </div>
+              <div className="text-left">
+                <div className="text-xs font-semibold text-white leading-tight">{user?.name}</div>
+                <div className="text-[10px] text-slate-400 capitalize">{user?.role?.toLowerCase()}</div>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Content */}
+        <main className="flex-1 p-4 md:p-8 pt-20 md:pt-6 overflow-y-auto">
+          <div className="max-w-6xl mx-auto">
+            {activeTab === 'parent-dashboard' && <ParentDashboard />}
+            {activeTab === 'mentor-dashboard' && <MentorDashboard />}
+            {activeTab === 'student-tasks' && <StudentTasks />}
+            {activeTab === 'messages' && <Messages user={user} onNavigate={setActiveTab} />}
+            {activeTab === 'mock-tests' && <MockTests />}
+            {activeTab === 'notes' && <Notes />}
+            {activeTab === 'flashcards' && <Flashcards />}
+            {activeTab === 'study-groups' && <StudyGroups />}
+            {activeTab === 'dashboard' && (
             <Dashboard csProgress={csProgress} daProgress={daProgress} todos={todos} setTodos={setTodos}
               setActiveTab={setActiveTab} studyStreak={studyStreak} dailyGoalMinutes={dailyGoalMinutes}
               setDailyGoalMinutes={setDailyGoalMinutes}
@@ -560,6 +746,7 @@ function App() {
           )}
         </div>
       </main>
+      </div>
     </div>
   );
 }
@@ -567,7 +754,9 @@ function App() {
 // Wrap App with ErrorBoundary
 const WrappedApp = () => (
   <ErrorBoundary>
-    <App />
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   </ErrorBoundary>
 );
 

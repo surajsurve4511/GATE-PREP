@@ -4,6 +4,7 @@ import {
   ChevronDown, ChevronUp, Plus, Trash2, Send, Flag,
   Flame, Target, AlertTriangle, Star, GraduationCap, ShieldCheck
 } from 'lucide-react';
+import CalendarSyncModal from './CalendarSyncModal';
 
 const Card = ({ children, className = "" }) => (
   <div className={`bg-slate-900 border border-slate-800 rounded-xl shadow-lg p-6 ${className}`}>
@@ -201,10 +202,192 @@ const PhaseTracker = ({ phases }) => {
   );
 };
 
+// ─── Daily Timetable 12-Hour Formatter ────────────────────
+/**
+ * Formats a 24-hour time or time range string into 12-hour AM/PM format.
+ * Interface Contract: PROJECT.md § Interface Contracts
+ *
+ * Examples:
+ *   '06:00 – 08:00' -> '6:00 AM – 8:00 AM'
+ *   '20:00+'        -> '8:00 PM+'
+ *   '14:00'         -> '2:00 PM'
+ *   '09:00'         -> '9:00 AM'
+ *   '14:30'         -> '2:30 PM'
+ *   '06:00 AM – 08:00 AM' -> '06:00 AM – 08:00 AM' (returned as-is)
+ *
+ * @param {string} timeSlot - The time slot string to format
+ * @param {boolean|{padZero?: boolean}} [options=false] - Optional formatting options
+ * @returns {string} Formatted 12-hour AM/PM string
+ */
+function formatTo12Hour(timeSlot, options = false) {
+  if (!timeSlot || typeof timeSlot !== 'string') return '';
+  const trimmed = timeSlot.trim();
+  if (!trimmed) return '';
+
+  const padZero = typeof options === 'boolean' ? options : Boolean(options?.padZero);
+
+  // If already in 12-hour format with AM/PM, return as-is
+  if (/\b(?:am|pm)\b/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Handle open-ended trailing plus sign (e.g., '20:00+', '18:00+')
+  if (trimmed.endsWith('+')) {
+    const base = trimmed.slice(0, -1).trim();
+    const formatted = formatSingleTime(base, padZero);
+    return formatted !== base ? `${formatted}+` : trimmed;
+  }
+
+  // Handle time ranges with en-dash (–), em-dash (—), hyphen (-), or 'to'
+  // e.g. '06:00 – 08:00', '06:00 - 08:00', '06:00—08:00', '06:00 to 08:00'
+  const rangeMatch = trimmed.match(/^(.+?)\s*(?:[–—\-]|to)\s*(.+)$/i);
+  if (rangeMatch) {
+    const start = formatSingleTime(rangeMatch[1], padZero);
+    const end = formatSingleTime(rangeMatch[2], padZero);
+    if (start && end && /\b(?:am|pm)\b/i.test(start) && /\b(?:am|pm)\b/i.test(end)) {
+      return `${start} – ${end}`;
+    }
+  }
+
+  // Single time (e.g. '14:00', '09:00', '14:30')
+  return formatSingleTime(trimmed, padZero);
+}
+
+function formatSingleTime(timeStr, padZero = false) {
+  if (!timeStr || typeof timeStr !== 'string') return '';
+  const trimmed = timeStr.trim();
+  if (!trimmed) return '';
+
+  if (/\b(?:am|pm)\b/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  const match = trimmed.match(/^(\d{1,2})(?::(\d{1,2}))?$/);
+  if (!match) return trimmed;
+
+  const rawHours = parseInt(match[1], 10);
+  const rawMinutes = match[2] !== undefined ? parseInt(match[2], 10) : 0;
+
+  if (isNaN(rawHours) || isNaN(rawMinutes) || rawHours < 0 || rawHours > 24 || rawMinutes < 0 || rawMinutes > 59) {
+    return trimmed;
+  }
+
+  const period = rawHours >= 12 && rawHours < 24 ? 'PM' : 'AM';
+  let hours12 = rawHours % 12;
+  if (hours12 === 0) hours12 = 12;
+
+  const formattedHours = padZero ? String(hours12).padStart(2, '0') : String(hours12);
+  const formattedMinutes = String(rawMinutes).padStart(2, '0');
+
+  return `${formattedHours}:${formattedMinutes} ${period}`;
+}
+
+/**
+ * Parses a time string (12-hour AM/PM or 24-hour) into minutes since midnight (0..1439).
+ * Returns null if string cannot be parsed.
+ */
+function parseTimeToMinutes(timeStr) {
+  if (!timeStr || typeof timeStr !== 'string') return null;
+  const trimmed = timeStr.trim();
+  const match = trimmed.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i);
+  if (!match) return null;
+
+  let hours = parseInt(match[1], 10);
+  const minutes = match[2] !== undefined ? parseInt(match[2], 10) : 0;
+  const period = match[3] ? match[3].toLowerCase() : null;
+
+  if (isNaN(hours) || isNaN(minutes) || minutes < 0 || minutes > 59) {
+    return null;
+  }
+
+  if (period === 'pm') {
+    if (hours < 12) hours += 12;
+  } else if (period === 'am') {
+    if (hours === 12) hours = 0;
+  } else {
+    // 24-hour format
+    if (hours < 0 || hours > 24) return null;
+    if (hours === 24) hours = 0;
+  }
+
+  return hours * 60 + minutes;
+}
+
+/**
+ * Checks whether the current time falls within the given time slot string.
+ * Supports:
+ * - Ranges: "05:00 AM – 07:00 AM", "06:00 - 08:00", "01:00 PM – 03:00 PM", etc.
+ * - Open-ended slots: "06:00 PM+", "20:00+", "02:00 PM+"
+ * - Single times: "14:00"
+ */
+function isSlotActive(timeSlot, currentTime = new Date()) {
+  if (!timeSlot || typeof timeSlot !== 'string') return false;
+  const currentMinutes = currentTime.getHours() * 60 + currentTime.getMinutes();
+  const trimmed = timeSlot.trim();
+
+  // Open-ended slot, e.g. "06:00 PM+", "08:00 PM+", "20:00+", "02:00 PM+"
+  if (trimmed.endsWith('+')) {
+    const startStr = trimmed.slice(0, -1).trim();
+    const startMins = parseTimeToMinutes(startStr);
+    if (startMins === null) return false;
+
+    // For evening open-ended slots (>= 18:00), active through late night / early morning (until 05:00)
+    if (startMins >= 18 * 60) {
+      return currentMinutes >= startMins || currentMinutes < 5 * 60;
+    }
+    // For afternoon open-ended slots (e.g. Sunday 02:00 PM+), active until end of day or early morning
+    if (startMins >= 12 * 60) {
+      return currentMinutes >= startMins || currentMinutes < 5 * 60;
+    }
+    return currentMinutes >= startMins;
+  }
+
+  // Time range with en-dash, em-dash, hyphen, or 'to'
+  const rangeMatch = trimmed.match(/^(.+?)\s*(?:[–—\-]|to)\s*(.+)$/i);
+  if (rangeMatch) {
+    const startMins = parseTimeToMinutes(rangeMatch[1]);
+    const endMins = parseTimeToMinutes(rangeMatch[2]);
+    if (startMins === null || endMins === null) return false;
+
+    if (endMins < startMins) {
+      // Crosses midnight, e.g. 11:00 PM – 01:00 AM
+      return currentMinutes >= startMins || currentMinutes < endMins;
+    }
+    return currentMinutes >= startMins && currentMinutes < endMins;
+  }
+
+  // Single time within 30-min window
+  const singleMins = parseTimeToMinutes(trimmed);
+  if (singleMins !== null) {
+    return Math.abs(currentMinutes - singleMins) < 30;
+  }
+
+  return false;
+}
+
 // ─── Daily Timetable ───────────────────────────────────────
 const Timetable = ({ schedule }) => {
   const college = isCollegeMonth();
-  const [dayFilter, setDayFilter] = useState(college ? 'college' : 'weekday');
+
+  // Auto-detect initial day tab based on actual day of week
+  const getInitialDay = () => {
+    if (college) return 'college';
+    const day = new Date().getDay();
+    if (day === 0) return 'sunday';
+    if (day === 6) return 'saturday';
+    return 'weekday';
+  };
+
+  const [dayFilter, setDayFilter] = useState(getInitialDay);
+  const [currentTime, setCurrentTime] = useState(() => new Date());
+
+  // Real-time ticking interval to refresh active slot highlight every 30 seconds
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const filtered = schedule.filter(s => s.day_type === dayFilter);
 
@@ -271,20 +454,40 @@ const Timetable = ({ schedule }) => {
       )}
 
       <div className="space-y-2">
-        {filtered.map((slot, i) => (
-          <div key={i} className={`flex items-center gap-4 p-3 rounded-lg border-l-4 border border-slate-800/50 transition-all hover:border-slate-700 ${getBlockColor(slot.block_name)}`}>
-            <div className="w-28 flex-shrink-0">
-              <span className="text-xs font-mono text-slate-400">{slot.time_slot}</span>
+        {filtered.map((slot, i) => {
+          const isActive = isSlotActive(slot.time_slot, currentTime);
+          return (
+            <div
+              key={i}
+              className={`flex items-center gap-4 p-3 rounded-lg border-l-4 transition-all ${
+                isActive
+                  ? 'border-emerald-500 bg-emerald-950/30 ring-2 ring-emerald-500/50 shadow-lg shadow-emerald-500/10'
+                  : `border border-slate-800/50 hover:border-slate-700 ${getBlockColor(slot.block_name)}`
+              }`}
+            >
+              <div className="w-32 sm:w-36 flex-shrink-0">
+                <span className={`text-xs font-mono whitespace-nowrap ${isActive ? 'text-emerald-300 font-bold' : 'text-slate-400'}`}>
+                  {formatTo12Hour(slot.time_slot)}
+                </span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="font-medium text-sm text-white">{slot.block_name}</div>
+                  {isActive && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500 text-slate-950 shadow-sm animate-pulse">
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-950"></span>
+                      Active Now
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs text-slate-400 mt-0.5">{slot.activity}</div>
+              </div>
+              {slot.notes && (
+                <div className="text-[10px] text-slate-500 max-w-[120px] text-right">{slot.notes}</div>
+              )}
             </div>
-            <div className="flex-1">
-              <div className="font-medium text-sm text-white">{slot.block_name}</div>
-              <div className="text-xs text-slate-400 mt-0.5">{slot.activity}</div>
-            </div>
-            {slot.notes && (
-              <div className="text-[10px] text-slate-500 max-w-[120px] text-right">{slot.notes}</div>
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Summary stats */}
@@ -477,6 +680,7 @@ const WeeklyReview = () => {
 const StudyPlanner = () => {
   const [phases, setPhases] = useState([]);
   const [schedule, setSchedule] = useState([]);
+  const [isCalendarModalOpen, setIsCalendarModalOpen] = useState(false);
   const college = isCollegeMonth();
 
   useEffect(() => {
@@ -493,8 +697,12 @@ const StudyPlanner = () => {
 
     fetch('/api/schedule').then(r => r.json()).then(data => {
       if (data && data.length > 0) {
-        // Merge with college schedule
-        setSchedule([...getCollegeSchedule(), ...data]);
+        // Merge with college schedule, ensuring 12-hour format for all slots
+        const formattedData = data.map(item => ({
+          ...item,
+          time_slot: formatTo12Hour(item.time_slot)
+        }));
+        setSchedule([...getCollegeSchedule(), ...formattedData]);
       } else {
         setSchedule([...getCollegeSchedule(), ...getDefaultSchedule()]);
       }
@@ -505,14 +713,29 @@ const StudyPlanner = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <header className="mb-6">
-        <h1 className="text-3xl font-bold text-white tracking-tight">Study Planner</h1>
-        <p className="text-slate-400 mt-1">
-          {college
-            ? '🎓 College Exam Month — Focus on your exams. GATE & UPSC will be here when you return.'
-            : 'GATE DA 2027 + UPSC Prelims 2027 — Your roadmap to success'}
-        </p>
+      <header className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-white tracking-tight">Study Planner</h1>
+          <p className="text-slate-400 mt-1">
+            {college
+              ? '🎓 College Exam Month — Focus on your exams. GATE & UPSC will be here when you return.'
+              : 'GATE DA 2027 + UPSC Prelims 2027 — Your roadmap to success'}
+          </p>
+        </div>
+        <button
+          onClick={() => setIsCalendarModalOpen(true)}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold text-xs transition-all shadow-lg shadow-blue-500/20 active:scale-95 self-start sm:self-auto"
+        >
+          <Calendar className="w-4 h-4" />
+          <span>Sync Calendar (iCal)</span>
+        </button>
       </header>
+
+      {/* Calendar Sync Modal */}
+      <CalendarSyncModal
+        isOpen={isCalendarModalOpen}
+        onClose={() => setIsCalendarModalOpen(false)}
+      />
 
       {/* College Exam Banner (only in May/December) */}
       <CollegeExamBanner />
@@ -681,36 +904,37 @@ function getDefaultPhases() {
 
 function getCollegeSchedule() {
   return [
-    { day_type: 'college', time_slot: '06:00 – 08:00', block_name: 'College Study', activity: 'Morning revision / assignment completion', notes: 'Peak focus for exams' },
-    { day_type: 'college', time_slot: '08:00 – 09:00', block_name: 'Break', activity: 'Breakfast, morning routine', notes: 'Non-negotiable reset' },
-    { day_type: 'college', time_slot: '09:00 – 13:00', block_name: 'College / Lectures', activity: 'Attend lectures or study at library', notes: 'Full college focus' },
-    { day_type: 'college', time_slot: '13:00 – 14:00', block_name: 'Rest', activity: 'Lunch + short rest', notes: 'Recharge' },
-    { day_type: 'college', time_slot: '14:00 – 17:00', block_name: 'College Study', activity: 'Exam preparation / practicals / assignments', notes: 'Afternoon study block' },
-    { day_type: 'college', time_slot: '17:00 – 17:30', block_name: 'The Hindu — 30 min', activity: 'Daily current affairs reading (habit maintenance)', notes: '📰 Only UPSC activity allowed' },
-    { day_type: 'college', time_slot: '17:30 – 18:00', block_name: 'Break', activity: 'Evening tea / walk', notes: 'Mental reset' },
-    { day_type: 'college', time_slot: '18:00 – 20:00', block_name: 'College Study', activity: 'Evening revision for next day exams', notes: 'Focused revision' },
-    { day_type: 'college', time_slot: '20:00+', block_name: 'Free / Rest', activity: 'Dinner, family, sleep', notes: 'No guilt. Rest well.' },
+    { day_type: 'college', time_slot: '06:00 AM – 08:00 AM', block_name: 'College Study', activity: 'Morning revision / assignment completion', notes: 'Peak focus for exams' },
+    { day_type: 'college', time_slot: '08:00 AM – 09:00 AM', block_name: 'Break', activity: 'Breakfast, morning routine', notes: 'Non-negotiable reset' },
+    { day_type: 'college', time_slot: '09:00 AM – 01:00 PM', block_name: 'College / Lectures', activity: 'Attend lectures or study at library', notes: 'Full college focus' },
+    { day_type: 'college', time_slot: '01:00 PM – 02:00 PM', block_name: 'Rest', activity: 'Lunch + short rest', notes: 'Recharge' },
+    { day_type: 'college', time_slot: '02:00 PM – 05:00 PM', block_name: 'College Study', activity: 'Exam preparation / practicals / assignments', notes: 'Afternoon study block' },
+    { day_type: 'college', time_slot: '05:00 PM – 05:30 PM', block_name: 'The Hindu — 30 min', activity: 'Daily current affairs reading (habit maintenance)', notes: '📰 Only UPSC activity allowed' },
+    { day_type: 'college', time_slot: '05:30 PM – 06:00 PM', block_name: 'Break', activity: 'Evening tea / walk', notes: 'Mental reset' },
+    { day_type: 'college', time_slot: '06:00 PM – 08:00 PM', block_name: 'College Study', activity: 'Evening revision for next day exams', notes: 'Focused revision' },
+    { day_type: 'college', time_slot: '08:00 PM+', block_name: 'Free / Rest', activity: 'Dinner, family, sleep', notes: 'No guilt. Rest well.' },
   ];
 }
 
 function getDefaultSchedule() {
   return [
-    { day_type: 'weekday', time_slot: '05:00 – 07:00', block_name: 'GATE DA', activity: 'New concept / theory / hard problems', notes: 'Peak focus. No phone.' },
-    { day_type: 'weekday', time_slot: '07:00 – 09:00', block_name: 'UPSC', activity: 'NCERT reading OR PYQ practice', notes: 'Still morning-fresh' },
-    { day_type: 'weekday', time_slot: '09:00 – 10:00', block_name: 'Break', activity: 'Morning routine, breakfast, walk', notes: 'Non-negotiable reset' },
-    { day_type: 'weekday', time_slot: '10:00 – 13:00', block_name: 'Internship', activity: 'Full focus on internship tasks', notes: 'No study multitasking' },
-    { day_type: 'weekday', time_slot: '13:00 – 15:00', block_name: 'Rest', activity: 'Lunch + short nap', notes: 'Critical for retention' },
-    { day_type: 'weekday', time_slot: '15:00 – 16:30', block_name: 'GATE DA', activity: 'Practice problems + PYQs on morning topic', notes: 'Lower load' },
-    { day_type: 'weekday', time_slot: '16:30 – 18:00', block_name: 'UPSC / Current Affairs', activity: 'The Hindu (30 min) + notes (30 min)', notes: 'Daily habit' },
-    { day_type: 'weekday', time_slot: '18:00+', block_name: 'Free', activity: 'Walk, entertainment, family, rest', notes: 'Protect this' },
-    { day_type: 'saturday', time_slot: '05:00 – 09:00', block_name: 'GATE DA', activity: '2 full topics (revision mode)', notes: 'Weekend deep-dive' },
-    { day_type: 'saturday', time_slot: '09:00 – 12:00', block_name: 'GATE DA Mock', activity: 'Mock / topic test', notes: 'Timed conditions' },
-    { day_type: 'saturday', time_slot: '14:00 – 17:00', block_name: 'UPSC', activity: 'Long reading session', notes: 'Weekend block' },
-    { day_type: 'saturday', time_slot: '17:00 – 18:00', block_name: 'Current Affairs Review', activity: "Week's note review", notes: 'Consolidate' },
-    { day_type: 'sunday', time_slot: '05:00 – 09:00', block_name: 'UPSC', activity: '2 subjects or full PYQ session', notes: 'UPSC deep-dive' },
-    { day_type: 'sunday', time_slot: '09:00 – 12:00', block_name: 'Weekly Review', activity: 'What slipped? Adjust plan', notes: '20-min calibration' },
-    { day_type: 'sunday', time_slot: '14:00+', block_name: 'Rest / Free', activity: 'Free time', notes: 'Recharge' },
+    { day_type: 'weekday', time_slot: '05:00 AM – 07:00 AM', block_name: 'GATE DA', activity: 'New concept / theory / hard problems', notes: 'Peak focus. No phone.' },
+    { day_type: 'weekday', time_slot: '07:00 AM – 09:00 AM', block_name: 'UPSC', activity: 'NCERT reading OR PYQ practice', notes: 'Still morning-fresh' },
+    { day_type: 'weekday', time_slot: '09:00 AM – 10:00 AM', block_name: 'Break', activity: 'Morning routine, breakfast, walk', notes: 'Non-negotiable reset' },
+    { day_type: 'weekday', time_slot: '10:00 AM – 01:00 PM', block_name: 'Internship', activity: 'Full focus on internship tasks', notes: 'No study multitasking' },
+    { day_type: 'weekday', time_slot: '01:00 PM – 03:00 PM', block_name: 'Rest', activity: 'Lunch + short nap', notes: 'Critical for retention' },
+    { day_type: 'weekday', time_slot: '03:00 PM – 04:30 PM', block_name: 'GATE DA', activity: 'Practice problems + PYQs on morning topic', notes: 'Lower load' },
+    { day_type: 'weekday', time_slot: '04:30 PM – 06:00 PM', block_name: 'UPSC / Current Affairs', activity: 'The Hindu (30 min) + notes (30 min)', notes: 'Daily habit' },
+    { day_type: 'weekday', time_slot: '06:00 PM+', block_name: 'Free', activity: 'Walk, entertainment, family, rest', notes: 'Protect this' },
+    { day_type: 'saturday', time_slot: '05:00 AM – 09:00 AM', block_name: 'GATE DA', activity: '2 full topics (revision mode)', notes: 'Weekend deep-dive' },
+    { day_type: 'saturday', time_slot: '09:00 AM – 12:00 PM', block_name: 'GATE DA Mock', activity: 'Mock / topic test', notes: 'Timed conditions' },
+    { day_type: 'saturday', time_slot: '02:00 PM – 05:00 PM', block_name: 'UPSC', activity: 'Long reading session', notes: 'Weekend block' },
+    { day_type: 'saturday', time_slot: '05:00 PM – 06:00 PM', block_name: 'Current Affairs Review', activity: "Week's note review", notes: 'Consolidate' },
+    { day_type: 'sunday', time_slot: '05:00 AM – 09:00 AM', block_name: 'UPSC', activity: '2 subjects or full PYQ session', notes: 'UPSC deep-dive' },
+    { day_type: 'sunday', time_slot: '09:00 AM – 12:00 PM', block_name: 'Weekly Review', activity: 'What slipped? Adjust plan', notes: '20-min calibration' },
+    { day_type: 'sunday', time_slot: '02:00 PM+', block_name: 'Rest / Free', activity: 'Free time', notes: 'Recharge' },
   ];
 }
 
+export { formatTo12Hour, parseTimeToMinutes, isSlotActive, getCollegeSchedule, getDefaultSchedule };
 export default StudyPlanner;

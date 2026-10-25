@@ -71,6 +71,7 @@ class GateNexusApp:
         self.webview = None
         self.is_fullscreen = False
         self.health_check_id = None
+        self.failed_health_checks = 0
 
     def run(self):
         signal.signal(signal.SIGINT, signal.SIG_DFL)
@@ -311,26 +312,44 @@ class GateNexusApp:
     # ─── Health Check (detects shutdown) ──────────────────────
 
     def _health_check(self):
-        """Poll server — if it's down (shutdown pressed), close the window."""
+        """Poll server — if server is confirmed down (shutdown pressed), close the window."""
         import urllib.request
+        import urllib.error
         try:
-            req = urllib.request.Request(f"{APP_URL}/api/sessions/streak",
+            req = urllib.request.Request(f"{APP_URL}/api/health",
                                         method='GET')
             req.add_header('Connection', 'close')
-            urllib.request.urlopen(req, timeout=2)
+            urllib.request.urlopen(req, timeout=3)
+            self.failed_health_checks = 0
+            return True
+        except urllib.error.HTTPError:
+            # Server responded with an HTTP status (alive)
+            self.failed_health_checks = 0
+            return True
         except Exception:
-            # Server is down — check twice to be sure
-            GLib.timeout_add(1500, self._confirm_shutdown)
-            return False  # Stop this timer
-        return True  # Keep polling
+            self.failed_health_checks += 1
+            # Only trigger confirmation shutdown after multiple consecutive failures (15s)
+            if self.failed_health_checks >= 5:
+                GLib.timeout_add(1500, self._confirm_shutdown)
+                return False
+            return True
 
     def _confirm_shutdown(self):
         """Second check — if server is really down, close the app."""
         import urllib.request
+        import urllib.error
         try:
-            req = urllib.request.Request(f"{APP_URL}/api/sessions/streak",
+            req = urllib.request.Request(f"{APP_URL}/api/health",
                                         method='GET')
-            urllib.request.urlopen(req, timeout=2)
+            urllib.request.urlopen(req, timeout=3)
+            # Server is still running — false alarm
+            self.failed_health_checks = 0
+            self.health_check_id = GLib.timeout_add_seconds(3, self._health_check)
+            return False
+        except urllib.error.HTTPError:
+            self.failed_health_checks = 0
+            self.health_check_id = GLib.timeout_add_seconds(3, self._health_check)
+            return False
         except Exception:
             # Server confirmed down — close the native window
             self._save_geometry()

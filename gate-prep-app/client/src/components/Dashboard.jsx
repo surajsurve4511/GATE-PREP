@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import {
   BarChart3, Cpu, BrainCircuit, Clock, Zap, Target, Plus, Trash2,
   CheckSquare, Square, Flame, GraduationCap, CalendarDays, Heart,
-  CheckCircle2, Circle, Timer, RotateCcw, Trophy, Sparkles
+  CheckCircle2, Circle, Timer, RotateCcw, Trophy, Sparkles,
+  UserPlus, Copy
 } from 'lucide-react';
 import StudyHeatmap from './StudyHeatmap';
 
@@ -386,6 +387,41 @@ const Dashboard = ({
           </div>
         </Card>
       )}
+
+      {/* ─── Link with Mentor/Parent ─────────────────── */}
+      <div className="mt-8 bg-gradient-to-r from-blue-500/10 to-violet-500/10 border border-blue-500/20 rounded-xl p-6 shadow-sm">
+        <div className="flex flex-col md:flex-row gap-6 items-center justify-between">
+          <div>
+            <h3 className="text-lg font-bold text-white flex items-center gap-2 mb-2">
+              <UserPlus className="text-blue-400" /> Link with Mentor or Parent
+            </h3>
+            <p className="text-sm text-slate-400 max-w-2xl">
+              Generate an invite code to securely share your progress. Mentors can assign you tasks, and parents can monitor your study hours. Invite codes expire in 7 days.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3 min-w-max">
+            <button 
+              onClick={async () => {
+                const res = await fetch('/api/auth/invite', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('gate_access_token')}` }, body: JSON.stringify({ role_for: 'MENTOR' }) });
+                if (res.ok) { const { code } = await res.json(); alert('Your Mentor Invite Code is: ' + code + '\nGive this code to your mentor to register.'); }
+              }} 
+              className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-colors shadow-sm"
+            >
+              Generate Mentor Code
+            </button>
+            <button 
+              onClick={async () => {
+                const res = await fetch('/api/auth/invite', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('gate_access_token')}` }, body: JSON.stringify({ role_for: 'PARENT' }) });
+                if (res.ok) { const { code } = await res.json(); alert('Your Parent Invite Code is: ' + code + '\nGive this code to your parent to register.'); }
+              }}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm font-medium transition-colors border border-slate-700"
+            >
+              Generate Parent Code
+            </button>
+          </div>
+        </div>
+      </div>
+
     </div>
   );
 };
