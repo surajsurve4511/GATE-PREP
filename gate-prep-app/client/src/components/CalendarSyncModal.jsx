@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Calendar, Download, Copy, Check, RefreshCw, ExternalLink,
-  ShieldAlert, Sparkles, X, Smartphone, Globe, Clock, AlertCircle
+  Calendar, Download, Copy, Check, RefreshCw, ExternalLink, Sparkles, X, Smartphone, Globe, Clock, AlertCircle
 } from 'lucide-react';
 
 export default function CalendarSyncModal({ isOpen, onClose }) {

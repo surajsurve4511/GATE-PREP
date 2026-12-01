@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { CheckCircle2, BookOpen, ChevronDown, Sparkles, ExternalLink } from 'lucide-react';
 
 const Syllabus = ({ data, title, colorClass, checkedTopics, toggleTopic, handleExplainTopic, progress }) => {

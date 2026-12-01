@@ -1,10 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import {
-  BarChart3, Cpu, BrainCircuit, Clock, Zap, Target, Plus, Trash2,
+import { BrainCircuit, Clock, Zap, Target, Plus, Trash2,
   CheckSquare, Square, Flame, GraduationCap, CalendarDays, Heart,
   CheckCircle2, Circle, Timer, RotateCcw, Trophy, Sparkles,
-  UserPlus, Copy
-} from 'lucide-react';
+  UserPlus} from 'lucide-react';
 import StudyHeatmap from './StudyHeatmap';
 
 const ProgressBar = ({ value, max, color = "bg-blue-500" }) => (
@@ -18,8 +16,8 @@ const Card = ({ children, className = "" }) => (
 );
 
 const Dashboard = ({
-  csProgress, daProgress, todos, setTodos, setActiveTab, studyStreak,
-  dailyGoalMinutes, setDailyGoalMinutes,
+  daProgress, todos, setTodos, setActiveTab, studyStreak,
+  dailyGoalMinutes,
   // ═══ Unified Mind State (from App.jsx) ═══
   xpData, todayXp, intentions, setIntentions, whatNow, dueReviews,
   achievements, refreshXp, refreshIntentions, refreshReviews, onStart5Min

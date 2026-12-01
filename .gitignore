@@ -31,3 +31,11 @@ yarn-error.log*
 # Agents internal scratch
 .agents/
 
+
+# Database dumps & backups
+*.sql
+*.backup_*
+*.sqlite*
+.dart_tool/
+**/Pods/
+**/.gradle/

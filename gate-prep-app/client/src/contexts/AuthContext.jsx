@@ -5,7 +5,7 @@ const AuthContext = createContext(null);
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [accessToken, setAccessToken] = useState(localStorage.getItem('gate_access_token') || null);
-  const [refreshToken, setRefreshToken] = useState(localStorage.getItem('gate_refresh_token') || null);
+  const [, setRefreshToken] = useState(localStorage.getItem('gate_refresh_token') || null);
   const [loading, setLoading] = useState(true);
 
   const api = async (url, options = {}) => {

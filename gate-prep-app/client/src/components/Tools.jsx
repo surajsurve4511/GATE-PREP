@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect} from 'react';
 import { Pause, Play, RotateCcw, Square, FileText, History, Calendar, Clock, BarChart2, Plus, Maximize2, Minimize2, Settings, Tag, Trash2, Flame, Target, Keyboard, Brain, Sparkles, Award } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from 'recharts';
 
@@ -128,7 +128,7 @@ const Tools = ({
           body: JSON.stringify({ xp_earned: xp, source: 'session', notes: sessionLabel || `${minutes}min session` }) });
         setLastXpEarned(xp);
         if (refreshXp) refreshXp();
-      } catch (e) {}
+      } catch (e) { console.error(e); }
       if (minutes >= 5) setJournalOpen(true);
     }
   };
@@ -138,7 +138,7 @@ const Tools = ({
       await fetch('/api/journal', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ focus_rating: journalData.focus, energy_level: journalData.energy, what_learned: journalData.learned, mood: journalData.mood }) });
       if (refreshXp) refreshXp();
-    } catch (e) {}
+    } catch (e) { console.error(e); }
     setJournalOpen(false);
     setJournalData({ focus: 3, energy: 'medium', learned: '', mood: 'neutral' });
   };

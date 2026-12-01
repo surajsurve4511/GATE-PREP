@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Layers, Plus, Trash2, Edit3, RotateCcw, Check, Sparkles,
-  ArrowLeft, ArrowRight, BookOpen, AlertCircle, RefreshCw, X,
-  HelpCircle, Award, CheckCircle2, ChevronRight
+  ArrowLeft, BookOpen, RefreshCw, X,
+  HelpCircle, Award, ChevronRight
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
@@ -95,7 +95,7 @@ export default function Flashcards() {
       if (res.ok) {
         setShowNoteImportModal(false);
         setExtractedCandidates([]);
-        fetchDeckCards(selectedDeck.id);
+        await openDeckManager(selectedDeck);
         fetchDecks();
       }
     } catch (e) {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, BookOpen, Clock, Target, Calendar, CheckCircle, TrendingUp, CheckCircle2, Circle } from 'lucide-react';
+import { ArrowLeft, BookOpen, Clock, Target, Calendar, TrendingUp, CheckCircle2, Circle } from 'lucide-react';
 
 const StudentDetail = ({ student, onBack }) => {
   const [progress, setProgress] = useState(null);

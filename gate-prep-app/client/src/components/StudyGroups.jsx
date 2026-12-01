@@ -10,15 +10,8 @@ import {
   LogOut,
   Target,
   Clock,
-  Sparkles,
-  Shield,
-  Search,
   Globe,
-  Lock,
-  ArrowLeft,
-  Flame,
-  Award
-} from 'lucide-react';
+  Lock} from 'lucide-react';
 
 const EXAM_TARGETS = [
   'GATE DA',

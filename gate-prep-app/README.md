@@ -69,6 +69,21 @@ After running `setup.sh`, the file `server/.env` will be created with:
 | `DB_PORT`        | `5432`      | PostgreSQL port              |
 | `PORT`           | `5000`      | Express server port          |
 | `GEMINI_API_KEY` | *(empty)*   | Google Gemini API key (optional) |
+| `JWT_SECRET`     | Development fallback | Set a private signing secret for deployed accounts |
+
+Alternatively, `DATABASE_URL` takes precedence over the individual `DB_*` settings.
+The server creates or updates its PostgreSQL tables on startup using `server/db/init.js`.
+The `/api/health` endpoint reports API liveness; it does not check database readiness.
+
+## Verification
+
+```bash
+cd client
+npm run lint
+npm run build
+```
+
+For mobile verification and release limitations, see [`../mobile/README.md`](../mobile/README.md).
 
 ## License
 

@@ -19,6 +19,11 @@ app.use(helmet());
 app.use(cors());
 app.use(bodyParser.json());
 
+// Liveness must be reachable before routers that require authentication.
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
 // Import Routes
 const authRouter = require('./routes/auth');
 const sessionsRouter = require('./routes/sessions');
@@ -69,11 +74,6 @@ app.use('/api/calendar', calendarRouter);
 app.use('/api', calendarRouter);
 app.use('/api/flashcards', flashcardsRouter);
 app.use('/api', flashcardsRouter);
-
-// Health Check Endpoint
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
-});
 
 // Initialize DB Schema
 app.dbReady = initDB();

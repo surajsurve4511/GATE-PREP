@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FolderOpen, FileText, ChevronRight, CheckCircle2, Plus, Folder, File, ArrowLeft, Youtube, ExternalLink, PlayCircle, Trash2, Search, X } from 'lucide-react';
 
-const ROOT_LIBRARY_PATH = '/home/suraj/Suraj/MY_OS/GATE PREP';
 const DEFAULT_STUDY_GUIDE_PATH = '/home/suraj/Suraj/MY_OS/GATE PREP/GATE_UPSC_Complete_Study_Guide.pdf';
 
 const Card = ({ children, className = "" }) => (
@@ -175,7 +174,7 @@ const Library = ({ SYLLABUS_CS, SYLLABUS_DA }) => {
     window.open(`/api/library/open?path=${encodeURIComponent(path)}`, '_blank');
   };
 
-  const openPYQDocument = (topicOrStream = null, year = null) => {
+  const openPYQDocument = () => {
     // Opens the local study guide or question paper in a new tab via /api/library/open
     openFile(DEFAULT_STUDY_GUIDE_PATH);
   };

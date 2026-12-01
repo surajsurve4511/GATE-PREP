@@ -36,7 +36,6 @@ const StudyHeatmap = () => {
     let lastMonth = -1;
 
     while (currentDate <= today) {
-      const weekIdx = weeks.length === 0 ? 0 : weeks.length - 1;
       const dayOfWeek = currentDate.getDay();
 
       if (dayOfWeek === 0 || weeks.length === 0) {

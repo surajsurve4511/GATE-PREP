@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Users, User, ClipboardList, TrendingUp, CheckCircle, Clock, AlertCircle } from 'lucide-react';
+import { Users} from 'lucide-react';
 import StudentDetail from './StudentDetail';
 
 const MentorDashboard = () => {

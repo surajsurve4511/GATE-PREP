@@ -240,7 +240,7 @@ function formatTo12Hour(timeSlot, options = false) {
 
   // Handle time ranges with en-dash (–), em-dash (—), hyphen (-), or 'to'
   // e.g. '06:00 – 08:00', '06:00 - 08:00', '06:00—08:00', '06:00 to 08:00'
-  const rangeMatch = trimmed.match(/^(.+?)\s*(?:[–—\-]|to)\s*(.+)$/i);
+  const rangeMatch = trimmed.match(/^(.+?)\s*(?:[–—-]|to)\s*(.+)$/i);
   if (rangeMatch) {
     const start = formatSingleTime(rangeMatch[1], padZero);
     const end = formatSingleTime(rangeMatch[2], padZero);
@@ -343,7 +343,7 @@ function isSlotActive(timeSlot, currentTime = new Date()) {
   }
 
   // Time range with en-dash, em-dash, hyphen, or 'to'
-  const rangeMatch = trimmed.match(/^(.+?)\s*(?:[–—\-]|to)\s*(.+)$/i);
+  const rangeMatch = trimmed.match(/^(.+?)\s*(?:[–—-]|to)\s*(.+)$/i);
   if (rangeMatch) {
     const startMins = parseTimeToMinutes(rangeMatch[1]);
     const endMins = parseTimeToMinutes(rangeMatch[2]);

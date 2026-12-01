@@ -1,7 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
-  BookOpen,
-  CheckCircle2,
   Clock,
   BarChart3,
   BrainCircuit,
@@ -14,7 +12,6 @@ import {
   CheckCircle,
   CalendarDays,
   GraduationCap,
-  Newspaper,
   LogOut,
   Users,
   Target,
@@ -113,7 +110,7 @@ const callGemini = async (prompt, systemInstruction = "") => {
     if (!response.ok) {
       if (response.status === 403) {
         let errJson = {};
-        try { errJson = await response.json(); } catch (e) {}
+        try { errJson = await response.json(); } catch (e) { console.error(e); }
         const err = new Error(errJson.error || "Access to AI Tutor has been blocked by your parent.");
         err.status = 403;
         err.code = errJson.code || 'PARENTAL_CONTROL_BLOCKED';
@@ -213,15 +210,15 @@ function AppContent() {
       const [xpRes, todayRes] = await Promise.all([fetch('/api/xp/total'), fetch('/api/xp/today')]);
       if (xpRes.ok) setXpData(await xpRes.json());
       if (todayRes.ok) { const d = await todayRes.json(); setTodayXp(d.today_xp); }
-    } catch (e) {}
+    } catch (e) { console.error(e); }
   }, []);
 
   const refreshIntentions = useCallback(async () => {
-    try { const res = await fetch('/api/intentions/today'); if (res.ok) setIntentions(await res.json()); } catch (e) {}
+    try { const res = await fetch('/api/intentions/today'); if (res.ok) setIntentions(await res.json()); } catch (e) { console.error(e); }
   }, []);
 
   const refreshReviews = useCallback(async () => {
-    try { const res = await fetch('/api/reviews/due'); if (res.ok) setDueReviews(await res.json()); } catch (e) {}
+    try { const res = await fetch('/api/reviews/due'); if (res.ok) setDueReviews(await res.json()); } catch (e) { console.error(e); }
   }, []);
 
   // Timer State

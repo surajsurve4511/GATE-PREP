@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   ShieldCheck,
-  Shield,
   Users,
   TrendingUp,
   BookOpen,

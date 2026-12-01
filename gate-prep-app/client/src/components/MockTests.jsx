@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  Clock, CheckCircle2, XCircle, AlertCircle, Bookmark, ChevronRight,
-  ChevronLeft, RotateCcw, BarChart3, Award, FileText, CheckSquare,
-  HelpCircle, ArrowLeft, Play, Sparkles, Filter, PieChart, TrendingUp,
-  SlidersHorizontal, Check, RefreshCw, X, ShieldAlert, Zap
+  Clock, AlertCircle,
+  ChevronLeft, Award, FileText, CheckSquare, ArrowLeft, Play, Sparkles, TrendingUp, Check, RefreshCw, X, Zap
 } from 'lucide-react';
 
 // GATE Question Statuses
@@ -541,6 +539,7 @@ export default function MockTests() {
           </div>
 
           {/* Test Cards Grid */}
+          {error && <p role="alert" className="text-red-400">{error}</p>}
           {loading ? (
             <div className="text-center py-20 text-slate-400 flex items-center justify-center gap-3">
               <RefreshCw className="animate-spin" size={20} /> Loading test catalog...
@@ -1389,7 +1388,7 @@ export default function MockTests() {
                     </h3>
                     <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 overflow-x-auto">
                       <div className="flex items-end gap-6 min-w-max pb-2 pt-4">
-                        {analyticsData.trend.map((att, i) => {
+                        {analyticsData.trend.map((att) => {
                           const scoreRatio = att.total_marks > 0 ? Math.max(0, Math.min(100, (att.score / att.total_marks) * 100)) : 0;
                           return (
                             <div key={att.attempt_id} className="flex flex-col items-center gap-2 text-center group">

@@ -5,7 +5,6 @@ import {
   CheckCheck,
   Target,
   MessageSquare,
-  AlertCircle,
   X,
   Clock,
   Sparkles

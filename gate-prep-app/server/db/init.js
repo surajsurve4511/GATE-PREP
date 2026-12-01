@@ -18,10 +18,10 @@ const initDB = async () => {
       )
     `);
 
-    try { await db.query(`ALTER TABLE study_sessions ADD COLUMN session_label VARCHAR(255)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE study_sessions ADD COLUMN duration INT`); } catch (e) {}
-    try { await db.query(`ALTER TABLE study_sessions ADD COLUMN mode VARCHAR(20)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE study_sessions ADD COLUMN notes TEXT`); } catch (e) {}
+    try { await db.query(`ALTER TABLE study_sessions ADD COLUMN IF NOT EXISTS session_label VARCHAR(255)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE study_sessions ADD COLUMN IF NOT EXISTS duration INT`); } catch (e) {}
+    try { await db.query(`ALTER TABLE study_sessions ADD COLUMN IF NOT EXISTS mode VARCHAR(20)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE study_sessions ADD COLUMN IF NOT EXISTS notes TEXT`); } catch (e) {}
 
     await db.query(`
       CREATE TABLE IF NOT EXISTS todos (
@@ -299,7 +299,7 @@ const initDB = async () => {
       )
     `);
 
-    try { await db.query(`ALTER TABLE users ADD COLUMN calendar_token VARCHAR(64) UNIQUE`); } catch (e) {}
+    try { await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS calendar_token VARCHAR(64) UNIQUE`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_users_calendar_token ON users(calendar_token)`); } catch (e) {}
 
     await db.query(`
@@ -381,7 +381,7 @@ const initDB = async () => {
       'focus_journal', 'spaced_reviews', 'achievements'
     ];
     for (const table of existingTables) {
-      try { await db.query(`ALTER TABLE ${table} ADD COLUMN user_id UUID REFERENCES users(id) ON DELETE CASCADE`); } catch (e) {}
+      try { await db.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE`); } catch (e) {}
     }
 
     console.log("Auth schema initialized.");
@@ -403,10 +403,10 @@ const initDB = async () => {
       )
     `);
 
-    try { await db.query(`ALTER TABLE parental_rules ADD COLUMN feature_name VARCHAR(100)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE parental_rules ADD COLUMN is_blocked BOOLEAN DEFAULT TRUE`); } catch (e) {}
-    try { await db.query(`ALTER TABLE parental_rules ADD COLUMN rule_value JSONB DEFAULT '{}'`); } catch (e) {}
-    try { await db.query(`ALTER TABLE parental_rules ADD COLUMN is_active BOOLEAN DEFAULT TRUE`); } catch (e) {}
+    try { await db.query(`ALTER TABLE parental_rules ADD COLUMN IF NOT EXISTS feature_name VARCHAR(100)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE parental_rules ADD COLUMN IF NOT EXISTS is_blocked BOOLEAN DEFAULT TRUE`); } catch (e) {}
+    try { await db.query(`ALTER TABLE parental_rules ADD COLUMN IF NOT EXISTS rule_value JSONB DEFAULT '{}'`); } catch (e) {}
+    try { await db.query(`ALTER TABLE parental_rules ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_parental_rules_student ON parental_rules(student_id)`); } catch (e) {}
 
     await db.query(`
@@ -424,9 +424,9 @@ const initDB = async () => {
       )
     `);
 
-    try { await db.query(`ALTER TABLE parent_notifications ADD COLUMN rule_id INT REFERENCES parental_rules(id) ON DELETE SET NULL`); } catch (e) {}
-    try { await db.query(`ALTER TABLE parent_notifications ADD COLUMN title VARCHAR(255) DEFAULT 'Parental Control Alert'`); } catch (e) {}
-    try { await db.query(`ALTER TABLE parent_notifications ADD COLUMN details JSONB DEFAULT '{}'`); } catch (e) {}
+    try { await db.query(`ALTER TABLE parent_notifications ADD COLUMN IF NOT EXISTS rule_id INT REFERENCES parental_rules(id) ON DELETE SET NULL`); } catch (e) {}
+    try { await db.query(`ALTER TABLE parent_notifications ADD COLUMN IF NOT EXISTS title VARCHAR(255) DEFAULT 'Parental Control Alert'`); } catch (e) {}
+    try { await db.query(`ALTER TABLE parent_notifications ADD COLUMN IF NOT EXISTS details JSONB DEFAULT '{}'`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_parent_notifications_parent ON parent_notifications(parent_id)`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_parent_notifications_student ON parent_notifications(student_id)`); } catch (e) {}
 
@@ -494,22 +494,22 @@ const initDB = async () => {
       )
     `);
 
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN duration INT DEFAULT 60`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN duration_minutes INT DEFAULT 60`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN stream VARCHAR(50) DEFAULT 'ALL'`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN course_id INT`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN category VARCHAR(50) DEFAULT 'FULL_MOCK'`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN subject VARCHAR(150)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN topic VARCHAR(150)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN difficulty VARCHAR(20) DEFAULT 'MEDIUM'`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN total_questions INT DEFAULT 0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN total_marks NUMERIC(6, 2) DEFAULT 0.0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN question_ids JSONB DEFAULT '[]'::jsonb`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN is_custom BOOLEAN DEFAULT FALSE`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN is_active BOOLEAN DEFAULT TRUE`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN created_by UUID REFERENCES users(id) ON DELETE SET NULL`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`); } catch (e) {}
-    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS duration INT DEFAULT 60`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS duration_minutes INT DEFAULT 60`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS stream VARCHAR(50) DEFAULT 'ALL'`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS course_id INT`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS category VARCHAR(50) DEFAULT 'FULL_MOCK'`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS subject VARCHAR(150)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS topic VARCHAR(150)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS difficulty VARCHAR(20) DEFAULT 'MEDIUM'`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS total_questions INT DEFAULT 0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS total_marks NUMERIC(6, 2) DEFAULT 0.0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS question_ids JSONB DEFAULT '[]'::jsonb`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS is_custom BOOLEAN DEFAULT FALSE`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS created_by UUID REFERENCES users(id) ON DELETE SET NULL`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`); } catch (e) {}
+    try { await db.query(`ALTER TABLE mock_tests ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_mock_tests_stream ON mock_tests(stream)`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_mock_tests_course_id ON mock_tests(course_id)`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_mock_tests_category ON mock_tests(category)`); } catch (e) {}
@@ -542,25 +542,25 @@ const initDB = async () => {
       )
     `);
 
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN test_id INT REFERENCES mock_tests(id) ON DELETE CASCADE`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN stream VARCHAR(20) DEFAULT 'DA'`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN course_id INT`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN subject VARCHAR(150)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN topic VARCHAR(150)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN question_type VARCHAR(10) DEFAULT 'MCQ'`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN type VARCHAR(10) DEFAULT 'MCQ'`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN question_text TEXT`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN options JSONB`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN correct_answer JSONB`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN tolerance_min NUMERIC(12, 4)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN tolerance_max NUMERIC(12, 4)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN numerical_min NUMERIC(12, 4)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN numerical_max NUMERIC(12, 4)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN numerical_tolerance NUMERIC(12, 4) DEFAULT 0.0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN marks NUMERIC(4, 2) DEFAULT 1.0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN negative_marks NUMERIC(4, 2) DEFAULT 0.33`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN explanation TEXT`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_questions ADD COLUMN difficulty VARCHAR(20) DEFAULT 'MEDIUM'`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS test_id INT REFERENCES mock_tests(id) ON DELETE CASCADE`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS stream VARCHAR(20) DEFAULT 'DA'`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS course_id INT`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS subject VARCHAR(150)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS topic VARCHAR(150)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS question_type VARCHAR(10) DEFAULT 'MCQ'`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS type VARCHAR(10) DEFAULT 'MCQ'`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS question_text TEXT`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS options JSONB`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS correct_answer JSONB`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS tolerance_min NUMERIC(12, 4)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS tolerance_max NUMERIC(12, 4)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS numerical_min NUMERIC(12, 4)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS numerical_max NUMERIC(12, 4)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS numerical_tolerance NUMERIC(12, 4) DEFAULT 0.0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS marks NUMERIC(4, 2) DEFAULT 1.0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS negative_marks NUMERIC(4, 2) DEFAULT 0.33`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS explanation TEXT`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_questions ADD COLUMN IF NOT EXISTS difficulty VARCHAR(20) DEFAULT 'MEDIUM'`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_test_questions_test_id ON test_questions(test_id)`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_test_questions_stream ON test_questions(stream)`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_test_questions_course_id ON test_questions(course_id)`); } catch (e) {}
@@ -594,19 +594,19 @@ const initDB = async () => {
       )
     `);
 
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN duration_seconds INT DEFAULT 0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN time_taken_seconds INT DEFAULT 0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN total_questions INT DEFAULT 0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN total_marks NUMERIC(6, 2) DEFAULT 0.0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN max_score NUMERIC(6, 2) DEFAULT 0.0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN score NUMERIC(6, 2) DEFAULT 0.0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN accuracy NUMERIC(5, 2) DEFAULT 0.0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN attempted_count INT DEFAULT 0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN correct_count INT DEFAULT 0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN incorrect_count INT DEFAULT 0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN unattempted_count INT DEFAULT 0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN positive_marks NUMERIC(6, 2) DEFAULT 0.0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN negative_marks NUMERIC(6, 2) DEFAULT 0.0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS duration_seconds INT DEFAULT 0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS time_taken_seconds INT DEFAULT 0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS total_questions INT DEFAULT 0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS total_marks NUMERIC(6, 2) DEFAULT 0.0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS max_score NUMERIC(6, 2) DEFAULT 0.0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS score NUMERIC(6, 2) DEFAULT 0.0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS accuracy NUMERIC(5, 2) DEFAULT 0.0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS attempted_count INT DEFAULT 0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS correct_count INT DEFAULT 0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS incorrect_count INT DEFAULT 0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS unattempted_count INT DEFAULT 0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS positive_marks NUMERIC(6, 2) DEFAULT 0.0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_attempts ADD COLUMN IF NOT EXISTS negative_marks NUMERIC(6, 2) DEFAULT 0.0`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_test_attempts_user_id ON test_attempts(user_id)`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_test_attempts_test_id ON test_attempts(test_id)`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_test_attempts_status ON test_attempts(status)`); } catch (e) {}
@@ -631,14 +631,14 @@ const initDB = async () => {
       )
     `);
 
-    try { await db.query(`ALTER TABLE test_answers ADD COLUMN selected_option JSONB`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_answers ADD COLUMN user_answer JSONB`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_answers ADD COLUMN is_attempted BOOLEAN DEFAULT FALSE`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_answers ADD COLUMN is_correct BOOLEAN DEFAULT FALSE`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_answers ADD COLUMN marks_awarded NUMERIC(5, 2) DEFAULT 0.0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_answers ADD COLUMN marks_obtained NUMERIC(5, 2) DEFAULT 0.0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_answers ADD COLUMN status VARCHAR(40) DEFAULT 'NOT_ANSWERED'`); } catch (e) {}
-    try { await db.query(`ALTER TABLE test_answers ADD COLUMN time_spent_seconds INT DEFAULT 0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_answers ADD COLUMN IF NOT EXISTS selected_option JSONB`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_answers ADD COLUMN IF NOT EXISTS user_answer JSONB`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_answers ADD COLUMN IF NOT EXISTS is_attempted BOOLEAN DEFAULT FALSE`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_answers ADD COLUMN IF NOT EXISTS is_correct BOOLEAN DEFAULT FALSE`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_answers ADD COLUMN IF NOT EXISTS marks_awarded NUMERIC(5, 2) DEFAULT 0.0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_answers ADD COLUMN IF NOT EXISTS marks_obtained NUMERIC(5, 2) DEFAULT 0.0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_answers ADD COLUMN IF NOT EXISTS status VARCHAR(40) DEFAULT 'NOT_ANSWERED'`); } catch (e) {}
+    try { await db.query(`ALTER TABLE test_answers ADD COLUMN IF NOT EXISTS time_spent_seconds INT DEFAULT 0`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_test_answers_attempt_id ON test_answers(attempt_id)`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_test_answers_question_id ON test_answers(question_id)`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_test_answers_attempt_question ON test_answers(attempt_id, question_id)`); } catch (e) {}
@@ -677,12 +677,12 @@ const initDB = async () => {
       `);
     } catch (e) {}
 
-    try { await db.query(`ALTER TABLE notes ADD COLUMN subject VARCHAR(100)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE notes ADD COLUMN topic_id VARCHAR(100)`); } catch (e) {}
-    try { await db.query(`ALTER TABLE notes ADD COLUMN tags JSONB DEFAULT '[]'::jsonb`); } catch (e) {}
-    try { await db.query(`ALTER TABLE notes ADD COLUMN is_pinned BOOLEAN DEFAULT FALSE`); } catch (e) {}
-    try { await db.query(`ALTER TABLE notes ADD COLUMN color VARCHAR(30) DEFAULT 'default'`); } catch (e) {}
-    try { await db.query(`ALTER TABLE notes ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`); } catch (e) {}
+    try { await db.query(`ALTER TABLE notes ADD COLUMN IF NOT EXISTS subject VARCHAR(100)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE notes ADD COLUMN IF NOT EXISTS topic_id VARCHAR(100)`); } catch (e) {}
+    try { await db.query(`ALTER TABLE notes ADD COLUMN IF NOT EXISTS tags JSONB DEFAULT '[]'::jsonb`); } catch (e) {}
+    try { await db.query(`ALTER TABLE notes ADD COLUMN IF NOT EXISTS is_pinned BOOLEAN DEFAULT FALSE`); } catch (e) {}
+    try { await db.query(`ALTER TABLE notes ADD COLUMN IF NOT EXISTS color VARCHAR(30) DEFAULT 'default'`); } catch (e) {}
+    try { await db.query(`ALTER TABLE notes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_notes_user ON notes(user_id)`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_notes_topic ON notes(topic_id)`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_notes_subject ON notes(subject)`); } catch (e) {}
@@ -713,8 +713,8 @@ const initDB = async () => {
       `);
     } catch (e) {}
 
-    try { await db.query(`ALTER TABLE study_groups ADD COLUMN weekly_goal_hours NUMERIC(6, 2) DEFAULT 50.0`); } catch (e) {}
-    try { await db.query(`ALTER TABLE study_groups ADD COLUMN is_private BOOLEAN DEFAULT FALSE`); } catch (e) {}
+    try { await db.query(`ALTER TABLE study_groups ADD COLUMN IF NOT EXISTS weekly_goal_hours NUMERIC(6, 2) DEFAULT 50.0`); } catch (e) {}
+    try { await db.query(`ALTER TABLE study_groups ADD COLUMN IF NOT EXISTS is_private BOOLEAN DEFAULT FALSE`); } catch (e) {}
     try { await db.query(`CREATE INDEX IF NOT EXISTS idx_study_groups_invite ON study_groups(invite_code)`); } catch (e) {}
 
     try {

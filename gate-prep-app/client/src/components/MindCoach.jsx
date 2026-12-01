@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import {
-  Zap, Brain, Target, Trophy, Clock,
-  CheckCircle2, Circle, Timer, RotateCcw, Heart, Sparkles, Award
-} from 'lucide-react';
+  Zap, Brain, Target, Trophy,
+  CheckCircle2, Circle, Timer, RotateCcw, Heart, Sparkles} from 'lucide-react';
 
 const Card = ({ children, className = "" }) => (
   <div className={`bg-slate-900 border border-slate-800 rounded-xl shadow-lg p-6 ${className}`}>{children}</div>
@@ -12,7 +11,7 @@ const Card = ({ children, className = "" }) => (
 
 const MindCoach = ({
   xpData, todayXp, intentions, setIntentions, whatNow,
-  dueReviews, setDueReviews, achievements,
+  dueReviews, achievements,
   refreshXp, refreshIntentions, refreshReviews, onStart5Min
 }) => {
   const [editingIntentions, setEditingIntentions] = useState(false);
